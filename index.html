@@ -41,15 +41,15 @@ main{max-width:720px;margin:auto;padding:calc(10px + var(--arr)) 16px calc(130px
 .dia{display:block;width:100%;text-align:left;border:0;padding:0 0 4px;font-weight:500;font-size:14px;color:var(--mut);min-height:36px;border-bottom:1px solid var(--line)}
 .dia.no{color:var(--redt)}
 .fila{display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);padding:3px 0;font-weight:400}
-.fila img,.fila i{width:32px;height:38px;object-fit:cover;object-position:top;background:var(--soft);display:block}
+.fila i{display:grid!important;place-items:center;font-style:normal;color:var(--mut)}.fila img,.fila i{width:32px;height:38px;object-fit:cover;object-position:top;background:var(--soft);display:block}
 .fila b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.imp{font-weight:700;font-variant-numeric:tabular-nums}
 .rev{color:var(--redt);font-weight:600;font-size:14px}
 .vacio{padding:32px 0;max-width:34ch}.vacio h2{font-size:26px;margin-bottom:8px}
 .barra{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(12px + var(--aba))}
-.barra div{max-width:688px;margin:auto;display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.barra div{max-width:688px;margin:auto;display:grid;grid-template-columns:1.8fr 1fr 1fr;gap:8px}
 .barra .una{grid-template-columns:1fr}.hoja{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;border-bottom:1px solid var(--line)}.hoja .fila b{white-space:normal}.hoja .fila{flex:1 1 200px;border:0;grid-template-columns:1fr auto;padding:12px 0}.quita{font-size:14px;border-color:var(--line);margin:6px 0}.quita.red{border-color:var(--red)}.otro{display:block;font-weight:400}
-.barra label{display:flex;align-items:center;justify-content:center;min-height:56px;font-weight:700;font-size:16px;color:var(--ink);cursor:pointer;border:1.5px solid var(--ink)}
-.barra label.red{color:#fff;border-color:var(--red);font-size:18px}.barra label:focus-within{outline:3px solid var(--redt);outline-offset:2px}
+.barra button{padding:8px 4px}.barra label{display:flex;align-items:center;justify-content:center;min-height:56px;font-weight:700;font-size:16px;color:var(--ink);cursor:pointer;border:1.5px solid var(--ink)}
+.barra label.red{color:#fff;border-color:var(--red);font-size:17px}.barra label:focus-within{outline:3px solid var(--redt);outline-offset:2px}
 .fich{position:absolute;opacity:0;width:1px;height:1px;padding:0}
 dialog{width:100%;max-width:720px;height:100%;max-height:100%;margin:0 auto;border:0;padding:0;background:var(--bg);color:var(--ink);overflow-y:auto;overscroll-behavior:contain}
 dialog::backdrop{background:#000a}
@@ -95,6 +95,7 @@ dialog::backdrop{background:#000a}
 <div class="barra" id="barraHoja" hidden><div>
   <label class="red">Foto del ticket<input class="fich" id="camara" type="file" accept="image/*" capture="environment"></label>
   <label>Galería<input class="fich" id="galeria" type="file" accept="image/*" multiple></label>
+  <button id="aMano">A mano</button>
 </div></div>
 
 <dialog id="dFicha" aria-labelledby="fichaT">
