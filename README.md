@@ -8,7 +8,7 @@ App web para registrar gastos con la foto del ticket, en iPhone y Android. Funci
 
 Aquí solo va el programa. Los gastos, las fotos, los clientes y la clave del OCR están en el móvil. No subas aquí nada de eso.
 
-La única conexión externa es la lectura de tickets con Google Cloud Vision (servidores de la UE). La política de seguridad de `index.html` bloquea cualquier otra.
+La única conexión externa es la lectura de tickets con [OCR.space](https://ocr.space/privacypolicy) (motor 2, servidores en la UE), si se pone una clave. Sin clave o sin conexión lee el propio móvil. La política de seguridad de `index.html` bloquea cualquier otra.
 
 ## Publicarla
 
@@ -29,8 +29,8 @@ Después, ábrela siempre desde el icono.
 
 ```
 Mis gastos/
-  clientes.xlsx
-  clientes_potenciales.xlsx
+  CLIENTES.xlsx      «Código de cliente», «Nombre de búsqueda»…
+  POTENCIALES.xlsx   «Cliente Potencial» (referencia), «Nombre»…
   AAAA-MM/    fotos del mes y gastos_AAAA-MM.json
   Informes/   Excel y PDF (en Android se guardan solos)
 ```

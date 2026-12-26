@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <!-- La única dirección externa permitida es la del OCR. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://eu-vision.googleapis.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.ocr.space; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mis gastos">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
@@ -33,7 +33,7 @@ select{padding-right:30px;background-image:linear-gradient(45deg,transparent 50%
 label{display:grid;gap:3px;font-size:14px;color:var(--mut);align-content:start}
 main{max-width:720px;margin:auto;padding:calc(10px + var(--arr)) 16px calc(130px + var(--aba))}
 .top{display:flex;justify-content:space-between;align-items:center;border-top:8px solid var(--ink);padding-top:8px}.top h1{font-size:20px}
-#hoja{margin-top:12px;font-weight:700;border-color:var(--ink)}
+#volver{margin:8px 0 0 -8px}#hojaNom{font-size:24px}
 #total{font-size:clamp(46px,15vw,84px);margin:16px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .acc{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .nota{background:var(--soft);padding:12px 14px;margin-top:14px}.nota button{margin-top:8px}
@@ -44,9 +44,10 @@ main{max-width:720px;margin:auto;padding:calc(10px + var(--arr)) 16px calc(130px
 .fila img,.fila i{width:46px;height:58px;object-fit:cover;object-position:top;background:var(--soft);display:block}
 .fila b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.imp{font-weight:700;font-variant-numeric:tabular-nums}
 .rev{color:var(--redt);font-weight:600;font-size:14px}
-#vacio{padding:32px 0;max-width:34ch}#vacio h2{font-size:26px;margin-bottom:8px}
+.vacio{padding:32px 0;max-width:34ch}.vacio h2{font-size:26px;margin-bottom:8px}
 .barra{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(12px + var(--aba))}
 .barra div{max-width:688px;margin:auto;display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.barra .una{grid-template-columns:1fr}.fila.hoja{grid-template-columns:1fr auto;padding:14px 0}.otro{display:block;font-weight:400}
 .barra label{display:flex;align-items:center;justify-content:center;min-height:56px;font-weight:700;font-size:16px;color:var(--ink);cursor:pointer;border:1.5px solid var(--ink)}
 .barra label.red{color:#fff;border-color:var(--red);font-size:18px}.barra label:focus-within{outline:3px solid var(--redt);outline-offset:2px}
 .fich{position:absolute;opacity:0;width:1px;height:1px;padding:0}
@@ -73,18 +74,26 @@ dialog::backdrop{background:#000a}
 <body>
 <main>
   <div class="top"><h1>Mis gastos</h1><button id="abrirAjustes">Ajustes</button></div>
-  <select id="hoja" aria-label="Hoja de gastos"></select>
-  <p id="total" class="big">0,00 €</p>
-  <p id="cuenta" class="mut"></p>
-  <div class="acc"><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar hoja</button></div>
   <div id="instala" class="nota" hidden><b>Instálala antes de empezar.</b><br>iPhone: en Safari, Compartir y «Añadir a pantalla de inicio». Android: en Chrome, menú ⋮ e «Instalar aplicación». Después, ábrela siempre desde el icono.</div>
   <div id="nueva" class="nota" hidden>Hay una versión nueva de la app.<br><button id="actualizar">Actualizar</button></div>
   <div id="carAviso" class="nota" hidden><span id="carTxt"></span><br><button id="carBoton"></button></div>
   <p id="aviso" class="nota" role="status" hidden></p>
+  <section id="vHojas" hidden>
+    <div id="listaHojas"></div>
+    <div id="sinHojas" class="vacio" hidden><h2>Crea tu primera hoja de gastos</h2><p class="mut">Una por mes, nacional o internacional. Después entra en ella y haz las fotos de los tickets.</p></div>
+  </section>
+  <section id="vHoja" hidden>
+  <button id="volver" class="plain">‹ Hojas de gastos</button>
+  <h2 id="hojaNom"></h2>
+  <p id="total" class="big">0,00 €</p>
+  <p id="cuenta" class="mut"></p>
+  <div class="acc"><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar hoja</button></div>
   <div id="lista"></div>
-  <div id="vacio" hidden><h2>Haz la foto al primer ticket</h2><p class="mut">Que se vea entero, recto y con buena luz. Queda guardado en el móvil en cuanto haces la foto.</p></div>
+  <div id="vacio" class="vacio" hidden><h2>Haz la foto al primer ticket</h2><p class="mut">Que se vea entero, recto y con buena luz. Queda guardado en el móvil en cuanto haces la foto.</p></div>
+  </section>
 </main>
-<div class="barra"><div>
+<div class="barra" id="barraHojas" hidden><div class="una"><button id="nuevaHoja" class="red gr">Nueva hoja de gastos</button></div></div>
+<div class="barra" id="barraHoja" hidden><div>
   <label class="red">Foto del ticket<input class="fich" id="camara" type="file" accept="image/*" capture="environment"></label>
   <label>Galería<input class="fich" id="galeria" type="file" accept="image/*" multiple></label>
 </div></div>
@@ -119,8 +128,8 @@ dialog::backdrop{background:#000a}
 <dialog id="dHoja" aria-labelledby="hojaT">
   <div class="cab"><button class="plain" data-cierra>Cerrar</button><h2 id="hojaT">Nueva hoja de gastos</h2><button class="plain" id="borrarHoja">Borrar</button></div>
   <div class="cuerpo"><form id="fh" class="rej" autocomplete="off">
-    <label class="w3">Mes<input id="hMes" type="month"></label>
-    <label class="w3">Tipo<select id="hAmb"><option>Nacional</option><option>Unión Europea</option><option>Exportación</option></select></label>
+    <label class="w3">Año y mes<input id="hMes" type="month"></label>
+    <label class="w3">Tipo<select id="hAmb"></select></label>
     <label class="w6" id="filaPais">País (opcional)<input id="hPais"></label>
     <label class="w6">Nombre de la hoja<input id="hNom"></label>
     <button class="red gr w6" type="submit">Guardar hoja</button><p id="estH" class="est w6" role="status"></p></form></div>
@@ -142,11 +151,11 @@ dialog::backdrop{background:#000a}
     <div id="carMeses" hidden><label>Mes<select id="carMes"></select></label><div class="dos"><button id="carGuarda" class="red">Guardar</button></div></div>
     <input class="fich" id="fCarpeta" type="file" webkitdirectory multiple><input class="fich" id="fSueltos" type="file" multiple>
     <p id="estCar" class="est" role="status"></p>
-    <h3>Clientes</h3><p class="mut" id="cliEst"></p><p class="mut">Se leen de dos Excel de la carpeta: «clientes» y «clientes_potenciales», con una columna de código y otra de nombre.</p>
-    <form id="fc" class="rej"><label class="w3">Código<input id="cCod"></label><label class="w3">Cliente<input id="cNom"></label><button class="w6">Añadir cliente</button></form>
+    <h3>Clientes</h3><p class="mut" id="cliEst"></p><p class="mut">Se leen de dos Excel de la carpeta: «CLIENTES» y «POTENCIALES», con la referencia y el nombre de cada uno.</p>
+    <form id="fc" class="rej"><label class="w3">Referencia<input id="cCod"></label><label class="w3">Cliente<input id="cNom"></label><button class="w6">Añadir cliente</button></form>
     <p id="estCli" class="est" role="status"></p>
     <h3>Lectura de tickets</h3><p class="mut" id="ocrEst"></p>
-    <form id="fOcr" class="rej"><label class="w6">Clave de Google Cloud Vision<input id="cClave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="w3">Probar y guardar</button><button type="button" class="w3" id="quitaClave" hidden>Borrar clave</button></form>
+    <form id="fOcr" class="rej"><label class="w6">Clave de OCR.space<input id="cClave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="w3">Probar y guardar</button><button type="button" class="w3" id="quitaClave" hidden>Borrar clave</button></form>
     <p id="estOcr" class="est" role="status"></p>
     <h3>Tipos de gasto</h3><label>Uno por línea<textarea id="aTipos" style="height:220px"></textarea></label>
     <h3>Datos del informe</h3><div class="rej"><label class="w3">Nombre<input id="aNom"></label><label class="w3">Empresa<input id="aEmp"></label></div>
