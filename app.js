@@ -1,0 +1,413 @@
+'use strict';
+const APP_VERSION='3';
+/* ================= utilidades ================= */
+const $=i=>document.getElementById(i),f=$('f');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const p2=n=>String(n).padStart(2,'0'),iso=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`,hoy=()=>iso(new Date);
+const nf=new Intl.NumberFormat('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:'always'}),din=n=>n==null?'—':nf.format(n)+' €';
+const r2=n=>Math.round((n+Number.EPSILON)*100)/100,suma=l=>r2(l.reduce((s,g)=>s+(g.total||0),0));
+const num=v=>{let s=String(v??'').replace(/[^\d.,-]/g,'');if(!s)return null;const c=s.lastIndexOf(','),d=s.lastIndexOf('.');
+  if(c>-1&&d>-1)s=c>d?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');else if(c>-1)s=s.replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+  const n=parseFloat(s);return isFinite(n)?r2(n):null};
+const fechaES=s=>s?s.split('-').reverse().join('/'):'sin fecha';
+const diaLargo=s=>{const [a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})};
+const llano=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const avisar=t=>{$('aviso').textContent=t||'';$('aviso').hidden=!t};
+const carga={},lib=u=>carga[u]||(carga[u]=new Promise((r,j)=>{const s=document.createElement('script');s.src=u;s.onload=r;s.onerror=()=>{delete carga[u];j(new Error('lib'))};document.head.append(s)}));
+document.querySelectorAll('[data-cierra]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+
+/* ================= base de datos en el móvil ================= */
+const ALM=['gastos','fotos','hojas','clientes','dias','ajustes'];let bd;
+const abreBD=()=>new Promise((r,j)=>{const q=indexedDB.open('mis-gastos',1);q.onupgradeneeded=()=>ALM.forEach(n=>q.result.createObjectStore(n,{keyPath:'id'}));q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
+const tx=(n,modo,fn)=>new Promise((r,j)=>{const t=bd.transaction(n,modo),q=fn(n.map(x=>t.objectStore(x)));t.oncomplete=()=>r(q?.result);t.onerror=t.onabort=()=>j(t.error||new Error('bd'))});
+const pon=(n,v)=>tx([n],'readwrite',([s])=>s.put(v)),trae=(n,id)=>tx([n],'readonly',([s])=>s.get(id)),todos=n=>tx([n],'readonly',([s])=>s.getAll()),quita=(n,id)=>tx([n],'readwrite',([s])=>s.delete(id));
+
+/* ================= estado ================= */
+const TIPOS0=['Desayuno','Comida','Cena','Gasolina','Peajes','Parking','Hotel','Varios'];
+let gastos=new Map,hojas=new Map,clientes=new Map,dias=new Map,aj={id:'general',tipos:TIPOS0,nombre:'',empresa:'',hoja:null,clave:'',uso:{mes:'',n:0},borrados:[]};
+const work=new Set;let abierto=null,tocados=new Set;
+const guardaAj=()=>pon('ajustes',aj);
+/* todo cambio de un gasto pasa por aquí: lleva la hora del cambio y avisa a la carpeta */
+const ponGasto=async g=>{g.mod=Date.now();await pon('gastos',g);gastos.set(g.id,g);sincPronto()};
+const deHoja=(h=aj.hoja)=>[...gastos.values()].filter(g=>g.hoja===h);
+const orden=(a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||(a.hora||'').localeCompare(b.hora||'')||a.creado-b.creado;
+const nomCli=id=>{const c=clientes.get(id)||cliViejos.get(id);return c?[c.codigo,c.nombre].filter(Boolean).join(' · ')+(c.pot?' (potencial)':''):id};
+const cliViejos=new Map;
+const cliDe=fe=>dias.get(fe)?.clientes||[];
+
+function pinta(){
+  const hs=[...hojas.values()].sort((a,b)=>b.mes.localeCompare(a.mes)||b.creado-a.creado);
+  $('hoja').innerHTML=hs.map(h=>`<option value="${esc(h.id)}">${esc(h.nombre)}</option>`).join('')+'<option value="+">+ Nueva hoja de gastos…</option>';$('hoja').value=aj.hoja;
+  const l=deHoja(),ok=l.filter(g=>g.ok),pe=l.filter(g=>!g.ok).sort((a,b)=>b.creado-a.creado);
+  $('total').textContent=din(suma(ok));$('cuenta').textContent=ok.length===1?'1 gasto en esta hoja':`${ok.length} gastos en esta hoja`;
+  let h='';if(pe.length)h+='<p class="grupo">Por revisar</p>'+pe.map(fila).join('');
+  let d='';for(const g of ok.sort((a,b)=>orden(b,a))){if(g.fecha!==d){d=g.fecha;const c=cliDe(d);
+      h+=`<p class="grupo"><span>${esc(diaLargo(d))}</span><span>${din(suma(ok.filter(x=>x.fecha===d)))}</span></p><button class="dia${c.length?'':' no'}" data-dia="${d}">${c.length?esc(c.map(nomCli).join(', ')):'Añadir clientes visitados'}</button>`}h+=fila(g)}
+  $('lista').innerHTML=h;$('vacio').hidden=l.length>0;
+  pintaCarpeta();
+}
+function fila(g){const p=!g.ok;
+  return `<button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="">`:'<i></i>'}<span><b>${esc(g.tipo||'Ticket nuevo')}</b>${p?`<span class="rev">${work.has(g.id)?'Leyendo el ticket…':'Toca para revisar'}</span>`:`<span class="mut">${esc([g.hora,g.localidad,g.nota].filter(Boolean).join(' · '))}</span>`}</span><span class="imp">${g.total==null?'':din(g.total)}</span></button>`}
+$('lista').onclick=e=>{const d=e.target.closest('[data-dia]');if(d)return abreDia(d.dataset.dia);const b=e.target.closest('[data-id]');if(b)abrir(b.dataset.id)};
+$('hoja').onchange=()=>{const v=$('hoja').value;if(v==='+'){$('hoja').value=aj.hoja;abreHoja();return}aj.hoja=v;guardaAj();pinta()};
+
+/* ================= hojas ================= */
+let hEd=null,hTocado=false;
+const nomHoja=()=>{const [y,m]=($('hMes').value||hoy().slice(0,7)).split('-').map(Number),s=new Date(y,m-1,1).toLocaleDateString('es-ES',{month:'long'});return `${s[0].toUpperCase()+s.slice(1)} ${y} ${$('hPais').value.trim()?$('hAmb').value+' '+$('hPais').value.trim():$('hAmb').value}`};
+function abreHoja(h){hEd=h||null;hTocado=!!h;$('hojaT').textContent=h?'Editar hoja':'Nueva hoja de gastos';$('borrarHoja').hidden=!h;$('borrarHoja').textContent='Borrar';$('estH').textContent='';
+  $('hMes').value=h?.mes||hoy().slice(0,7);$('hAmb').value=h?.ambito||'Nacional';$('hPais').value=h?.pais||'';$('filaPais').hidden=$('hAmb').value==='Nacional';$('hNom').value=h?.nombre||nomHoja();$('dHoja').showModal()}
+$('hMes').oninput=$('hPais').oninput=$('hAmb').oninput=()=>{const n=$('hAmb').value==='Nacional';$('filaPais').hidden=n;if(n)$('hPais').value='';if(!hTocado)$('hNom').value=nomHoja()};
+$('hNom').oninput=()=>{hTocado=true};
+$('editarHoja').onclick=()=>abreHoja(hojas.get(aj.hoja));
+$('fh').onsubmit=async e=>{e.preventDefault();const h={...(hEd||{id:nid(),creado:Date.now()}),mes:$('hMes').value||hoy().slice(0,7),ambito:$('hAmb').value,pais:$('hPais').value.trim(),nombre:$('hNom').value.trim()||nomHoja(),mod:Date.now()};
+  await pon('hojas',h);hojas.set(h.id,h);aj.hoja=h.id;await guardaAj();sincPronto();$('dHoja').close();pinta()};
+$('borrarHoja').onclick=async()=>{const n=deHoja(hEd.id).length;
+  if(n){$('estH').textContent=`Esta hoja tiene ${n} tickets. Bórralos o pásalos a otra hoja antes.`;return}
+  if(hojas.size===1){$('estH').textContent='Es la única hoja. Crea otra antes de borrarla.';return}
+  await quita('hojas',hEd.id);hojas.delete(hEd.id);if(aj.hoja===hEd.id)aj.hoja=[...hojas.keys()].pop();await guardaAj();$('dHoja').close();pinta()};
+
+/* ================= clientes de un día (hasta 3) ================= */
+function selector(cont,get,set){
+  cont.innerHTML=`<h3 style="margin:0">Clientes visitados</h3><p class="mut" data-t></p><div data-s></div><div data-b><input type="search" placeholder="Buscar cliente o código" aria-label="Buscar cliente" style="margin-top:10px"><div class="res" hidden></div></div>`;
+  const q=cont.querySelector('input'),res=cont.querySelector('.res');
+  const p=()=>{const c=get();cont.querySelector('[data-s]').innerHTML=c.map((id,i)=>`<div class="chip"><span>${esc(nomCli(id))}</span><button type="button" data-x="${i}" aria-label="Quitar ${esc(nomCli(id))}">×</button></div>`).join('');cont.querySelector('[data-b]').hidden=c.length>=3||!clientes.size;res.hidden=true;q.value=''};
+  const busca=()=>{const t=llano(q.value).split(/\s+/).filter(Boolean),c=get(),usos={};dias.forEach(d=>d.clientes.forEach(i=>usos[i]=(usos[i]||0)+1));
+    const l=[...clientes.values()].filter(x=>!c.includes(x.id)&&t.every(w=>llano(x.codigo+' '+x.nombre).includes(w))).sort((a,b)=>(usos[b.id]||0)-(usos[a.id]||0)||a.nombre.localeCompare(b.nombre,'es'));
+    res.innerHTML=l.slice(0,40).map(x=>`<button type="button" data-c="${esc(x.id)}">${esc(nomCli(x.id))}</button>`).join('')||'<p class="mut" style="padding:12px">Ningún cliente coincide.</p>';res.hidden=false};
+  q.oninput=q.onfocus=busca;q.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
+  cont.onclick=e=>{const x=e.target.closest('[data-x]'),c=e.target.closest('[data-c]');if(x)set(get().filter((_,i)=>i!=x.dataset.x));else if(c)set([...get(),c.dataset.c].slice(0,3));else return;p()};
+  return t=>{cont.querySelector('[data-t]').textContent=clientes.size?t:'Aún no hay clientes. Se leen de los Excel de tu carpeta (Ajustes).';p()};
+}
+let cSel=[],dSel=[],dFe='',cTocado=false;
+const verF=selector($('cliF'),()=>cSel,v=>{cSel=v;cTocado=true}),verD=selector($('cliD'),()=>dSel,v=>{dSel=v});
+const txtDia=fe=>fe?`Opcional, hasta 3. Valen para todos los tickets del ${fechaES(fe)}.`:'Opcional, hasta 3.';
+const guardaDia=async(fe,c)=>{const v={id:fe,clientes:c,mod:Date.now()};await pon('dias',v);dias.set(fe,v);sincPronto()};
+function abreDia(fe){dFe=fe;dSel=[...cliDe(fe)];$('diaT').textContent=fechaES(fe);verD(txtDia(fe));$('dDia').showModal()}
+$('guardarDia').onclick=async()=>{await guardaDia(dFe,dSel);$('dDia').close();pinta()};
+
+/* ================= imagen ================= */
+async function aLienzo(blob,max){const u=URL.createObjectURL(blob);
+  try{const i=new Image;i.src=u;await new Promise((r,j)=>{i.onload=r;i.onerror=()=>j(new Error('img'))});const k=Math.min(1,max/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c}finally{setTimeout(()=>URL.revokeObjectURL(u),2000)}}
+const aJpg=(c,q)=>new Promise((r,j)=>c.toBlob(b=>b?r(b):j(new Error('jpg')),'image/jpeg',q)),buf=async(c,q)=>(await aJpg(c,q)).arrayBuffer();
+const TODO=[[0,0],[1,0],[1,1],[0,1]];
+const tope=v=>Math.min(1,Math.max(0,v));
+function valida(c){let a2=0;for(let i=0;i<4;i++){const a=c[i],b=c[(i+1)%4],d=c[(i+2)%4];a2+=a[0]*b[1]-b[0]*a[1];if((b[0]-a[0])*(d[1]-b[1])-(b[1]-a[1])*(d[0]-b[0])<=0)return false}return a2/2>.01}
+function enderezar(src,q,aclarar){
+  const W=src.width,H=src.height,P=q.map(([x,y])=>[x*(W-1),y*(H-1)]),di=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  let w=(di(P[0],P[1])+di(P[3],P[2]))/2,h=(di(P[0],P[3])+di(P[1],P[2]))/2;const k=Math.min(1,1200/w,2600/h);w=Math.max(8,Math.round(w*k));h=Math.max(8,Math.round(h*k));
+  const s=src.getContext('2d').getImageData(0,0,W,H).data,out=document.createElement('canvas');out.width=w;out.height=h;
+  const g2=out.getContext('2d'),im=g2.createImageData(w,h),o=im.data,[[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=P;
+  const ax=x1-x2,bx=x3-x2,sx=x0-x1+x2-x3,ay=y1-y2,by=y3-y2,sy=y0-y1+y2-y3,den=ax*by-bx*ay;
+  const g=(sx*by-bx*sy)/den,hh=(ax*sy-sx*ay)/den,a=x1-x0+g*x1,b=x3-x0+hh*x3,d=y1-y0+g*y1,e=y3-y0+hh*y3;
+  for(let j=0,n=0;j<h;j++)for(let i=0;i<w;i++,n+=4){const u=(i+.5)/w,v=(j+.5)/h,z=g*u+hh*v+1,x=Math.min(W-1.001,Math.max(0,(a*u+b*v+x0)/z)),y=Math.min(H-1.001,Math.max(0,(d*u+e*v+y0)/z)),X=x|0,Y=y|0,fx=x-X,fy=y-Y,t=(Y*W+X)*4,l=W*4;
+    for(let c=0;c<3;c++)o[n+c]=(s[t+c]*(1-fx)+s[t+4+c]*fx)*(1-fy)+(s[t+l+c]*(1-fx)+s[t+l+4+c]*fx)*fy;o[n+3]=255}
+  if(aclarar)luz(o,w,h);g2.putImageData(im,0,0);return out}
+/* iguala la iluminación: estima el blanco del papel por zonas y divide */
+function luz(o,w,h){
+  const B=Math.max(12,Math.round(w/28)),gw=Math.ceil(w/B),gh=Math.ceil(h/B);let m=new Float32Array(gw*gh);
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const v=[];for(let j=y*B;j<Math.min(h,(y+1)*B);j+=2)for(let i=x*B;i<Math.min(w,(x+1)*B);i+=2){const n=(j*w+i)*4;v.push(o[n]*.3+o[n+1]*.59+o[n+2]*.11)}v.sort((a,b)=>a-b);m[y*gw+x]=v[v.length*.85|0]}
+  const paso=max=>{const r=new Float32Array(gw*gh);for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){let t=max?-1:0,c=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const X=x+i,Y=y+j;if(X<0||Y<0||X>=gw||Y>=gh)continue;const q=m[Y*gw+X];if(max)t=Math.max(t,q);else{t+=q;c++}}r[y*gw+x]=max?t:t/c}m=r};
+  paso(1);paso(0);paso(0);
+  for(let y=0,n=0;y<h;y++){const gy=Math.min(gh-1,Math.max(0,(y+.5)/B-.5)),Y=gy|0,Y1=Math.min(gh-1,Y+1),fy=gy-Y;for(let x=0;x<w;x++,n+=4){const gx=Math.min(gw-1,Math.max(0,(x+.5)/B-.5)),X=gx|0,X1=Math.min(gw-1,X+1),fx=gx-X;
+    const bg=(m[Y*gw+X]*(1-fx)+m[Y*gw+X1]*fx)*(1-fy)+(m[Y1*gw+X]*(1-fx)+m[Y1*gw+X1]*fx)*fy,k=Math.min(3.2,Math.max(1,248/Math.max(bg,1)));for(let c=0;c<3;c++){const v=Math.min(1,o[n+c]*k/255);o[n+c]=255*Math.min(1,Math.max(0,(v-.12)/.82))}}}}
+
+/* ================= lectura en línea (Google Cloud Vision, servidores de la UE) ================= */
+const OCR_URL='https://eu-vision.googleapis.com/v1/images:annotate',TOPE_OCR=950; /* gratis hasta 1.000 al mes */
+const usoMes=()=>aj.uso?.mes===hoy().slice(0,7)?aj.uso.n:0;
+async function vision(lienzo,clave){
+  const b=new Uint8Array(await buf(lienzo,.88));let t='';for(let i=0;i<b.length;i+=32768)t+=String.fromCharCode.apply(null,b.subarray(i,i+32768));
+  const x=await fetch(OCR_URL,{method:'POST',referrerPolicy:'strict-origin-when-cross-origin',headers:{'Content-Type':'application/json','X-Goog-Api-Key':clave},signal:AbortSignal.timeout(30000),
+    body:JSON.stringify({requests:[{image:{content:btoa(t)},features:[{type:'DOCUMENT_TEXT_DETECTION'}]}]})});
+  const o=await x.json().catch(()=>({})),er=o.error||o.responses?.[0]?.error;if(!x.ok||er)throw Object.assign(new Error(er?.message||'ocr'),{ocr:er?.code||x.status,motivo:(er?.details||[]).map(d=>d.reason).find(Boolean)||''});
+  aj.uso={mes:hoy().slice(0,7),n:usoMes()+1};await guardaAj();return o.responses[0]}
+const errorOcr=e=>e.name==='TimeoutError'?'tarda demasiado':!e.ocr?'no hay conexión':e.motivo==='API_KEY_INVALID'||e.ocr===401?'la clave no es válida':e.motivo==='BILLING_DISABLED'?'falta activar la facturación en Google':e.motivo==='SERVICE_DISABLED'?'falta activar Cloud Vision API en Google':/REFERRER/.test(e.motivo)?'la clave no permite esta dirección web':e.ocr===429?'se ha llegado al límite de uso':'Google ha rechazado la petición ('+e.ocr+')';
+/* Google separa las columnas del ticket: aquí se rehacen las líneas por su posición */
+function lineasDe(resp,k){
+  const W=[];for(const p of resp.fullTextAnnotation?.pages||[])for(const b of p.blocks||[])for(const q of b.paragraphs||[])for(const w of q.words||[]){
+    const v=(w.boundingBox?.vertices||[]).map(a=>[(a.x||0)*k,(a.y||0)*k]);if(v.length===4)W.push({text:(w.symbols||[]).map(x=>x.text).join(''),confidence:(w.confidence??.9)*100,v})}
+  if(!W.length)return{texto:'',lineas:[]};
+  const an=W.filter(w=>w.text.length>2).map(w=>Math.atan2(w.v[1][1]-w.v[0][1],w.v[1][0]-w.v[0][0])).sort((a,b)=>a-b),a=an[an.length>>1]||0,co=Math.cos(a),si=Math.sin(a);
+  for(const w of W){const U=w.v.map(([x,y])=>x*co+y*si),V=w.v.map(([x,y])=>-x*si+y*co),X=w.v.map(p=>p[0]),Y=w.v.map(p=>p[1]);w.u0=Math.min(...U);w.u1=Math.max(...U);w.c=(Math.min(...V)+Math.max(...V))/2;w.h=Math.max(...V)-Math.min(...V);w.bbox={x0:Math.min(...X),y0:Math.min(...Y),x1:Math.max(...X),y1:Math.max(...Y)}}
+  const L=[];for(const w of W.sort((p,q)=>p.c-q.c)){const l=L.filter(l=>Math.abs(l.c-w.c)<Math.min(l.h,w.h)*.55).sort((p,q)=>Math.abs(p.c-w.c)-Math.abs(q.c-w.c))[0];if(l){l.w.push(w);l.c=l.w.reduce((n,x)=>n+x.c,0)/l.w.length}else L.push({c:w.c,h:w.h,w:[w]})}
+  const lineas=L.sort((p,q)=>p.c-q.c).map(l=>{const w=l.w.sort((p,q)=>p.u0-q.u0),x0=Math.min(...w.map(p=>p.bbox.x0)),x1=Math.max(...w.map(p=>p.bbox.x1)),y0=Math.min(...w.map(p=>p.bbox.y0)),y1=Math.max(...w.map(p=>p.bbox.y1));
+    return{words:w,confidence:90,bbox:{x0,y0,x1,y1},baseline:{x0,y0:y1,x1,y1:y1+Math.tan(a)*(x1-x0)},text:w.map((p,i)=>(i&&p.u0-w[i-1].u1>l.h*.18?' ':'')+p.text).join('')}});
+  return{texto:lineas.map(l=>l.text).join('\n'),lineas}}
+/* ================= lectura sin internet (de reserva) ================= */
+let ocr;const lector=()=>ocr||(ocr=(async()=>{await lib('tesseract.min.js');const b=new URL('./',location.href).href;
+  return Tesseract.createWorker('spa',1,{workerPath:b+'worker.min.js',corePath:b+'tesseract-core-simd-lstm.wasm.js',langPath:b.replace(/\/$/,''),gzip:true,cacheMethod:'none',workerBlobURL:false})})().catch(e=>{ocr=null;throw e}));
+const lee=async c=>{const w=await lector(),{data}=await w.recognize(c,{},{text:true,blocks:true});const ls=[];(data.blocks||[]).forEach(b=>b.paragraphs.forEach(p=>p.lines.forEach(l=>ls.push(l))));return{texto:data.text||'',lineas:ls}};
+/* recorte a partir de dónde está el texto, más el QR si lo hay */
+function encuadre(c,ls){
+  const W=c.width,H=c.height,pal=ls.flatMap(l=>l.words).filter(w=>w.confidence>45&&/[\p{L}\d]{2}/u.test(w.text)&&w.bbox.y1-w.bbox.y0<H*.12);
+  if(pal.length<6)return TODO;
+  const bl=ls.filter(l=>l.confidence>45&&l.bbox.x1-l.bbox.x0>W*.2).map(l=>Math.atan2(l.baseline.y1-l.baseline.y0,l.baseline.x1-l.baseline.x0)).filter(a=>Math.abs(a)<.35).sort((a,b)=>a-b),an=bl.length?bl[bl.length>>1]:0,co=Math.cos(an),si=Math.sin(an);
+  const gi=(x,y)=>[x*co+y*si,-x*si+y*co],de=(u,v)=>[u*co-v*si,u*si+v*co],U=[],V=[];
+  pal.forEach(({bbox:b})=>[[b.x0,b.y0],[b.x1,b.y0],[b.x1,b.y1],[b.x0,b.y1]].forEach(([x,y])=>{const [u,v]=gi(x,y);U.push(u);V.push(v)}));
+  U.sort((a,b)=>a-b);V.sort((a,b)=>a-b);let u0=U[U.length*.01|0],u1=U[Math.ceil(U.length*.99)-1],v0=V[0],v1=V[V.length-1];
+  const d=c.getContext('2d').getImageData(0,0,W,H).data,paso=Math.max(3,Math.round(H/400)),lum=(u,v)=>{const [x,y]=de(u,v).map(Math.round);if(x<0||y<0||x>=W||y>=H)return-1;const n=(y*W+x)*4;return d[n]};
+  let hueco=0,fin=v1;for(let v=v1;v<H*1.1&&hueco<H*.09;v+=paso){let cr=0,ant=-1,n=0;for(let u=u0;u<u1;u+=3){const q=lum(u,v);if(q<0)continue;n++;if(ant>=0&&Math.abs(q-ant)>90)cr++;ant=q}if(n&&cr>=8){fin=v;hueco=0}else hueco+=paso}
+  v1=fin;const mu=(u1-u0)*.09,mv=(u1-u0)*.07;u0-=mu;u1+=mu;v0-=mv;v1+=mv;
+  const q=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]].map(([u,v])=>{const [x,y]=de(u,v);return[tope(x/W),tope(y/H)]});return valida(q)?q:TODO}
+const MES={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,oct:10,nov:11,dic:12,jan:1,apr:4,aug:8,dec:12};
+const SITIOS='Bilbao,Leioa,Getxo,Barakaldo,Basauri,Galdakao,Durango,Erandio,Portugalete,Santurtzi,Sestao,Amorebieta,Gernika,Bermeo,Mungia,Zamudio,Derio,Bergara,Arrasate,Eibar,Donostia,San Sebastián,Irun,Tolosa,Beasain,Azpeitia,Zarautz,Vitoria-Gasteiz,Vitoria,Llodio,Pamplona,Tudela,Logroño,Haro,Miranda de Ebro,Burgos,Aranda de Duero,Santander,Torrelavega,Castro Urdiales,Oviedo,Gijón,Avilés,A Coruña,Santiago de Compostela,Vigo,Lugo,Ourense,Pontevedra,San Cibrao,León,Ponferrada,Valladolid,Palencia,Zamora,Salamanca,Segovia,Ávila,Soria,Madrid,Getafe,Alcalá de Henares,Toledo,Guadalajara,Cuenca,Ciudad Real,Albacete,Zaragoza,Huesca,Teruel,Barcelona,Martorell,Sabadell,Terrassa,Tarragona,Reus,Lleida,Girona,Castellón,Valencia,Sagunto,Alicante,Elche,Murcia,Cartagena,Almería,Granada,Málaga,Jaén,Córdoba,Sevilla,Huelva,Cádiz,Jerez,Algeciras,Badajoz,Cáceres,Mérida,Palma,Las Palmas,Santa Cruz de Tenerife'.split(',');
+const TIPICOS=[[/gasolin|gasoil|gas[oó]leo|diesel|di[eé]sel|repsol|cepsa|moeve|galp|estaci[oó]n de servicio|litros/,'Gasolina'],[/peaje|autopista|bidegi|via-?t|abertis/,'Peajes'],[/parking|aparcamiento|estacionamiento|\bola\b|aparkaleku/,'Parking'],[/hotel|hostal|habitaci[oó]n|alojamiento|pensi[oó]n/,'Hotel']];
+const COMER=/restaurante|jatetxe|taberna|bar\b|cafe|men[uú]|asador|pizz|burger|sidrer|comensal|mesa|cerveza|vino|pan\b|bocad|cocina/;
+function extrae(t){
+  const ls=t.split('\n').map(s=>s.trim()).filter(Boolean),r={};
+  /* total: puntúa cada importe por las palabras de su línea */
+  const pt=new Map;ls.forEach((l,i)=>{const L=llano(l).replace(/0(?=[a-z])/g,'o'),im=[...l.matchAll(/(?<![\d.,\/:-])(\d{1,3}(?:[. ]\d{3})+|\d{1,5})\s?[.,]\s?(\d{2})(?![\d\/:-]|[.,]\d)/g)].map(m=>r2(+m[1].replace(/\D/g,'')+m[2]/100)).filter(n=>n>0&&n<20000);
+    let s=1;if(/\bt[o0]ta[l1i]|a pagar|importe total|total eur/.test(L)&&!/sub ?tota|base|iva|bai|ivn|ima\b|bez|descuento/.test(L))s=8;else if(/tarjeta|visa|mastercard|contactless|importe|venta|pagado|kreditu|guztira/.test(L))s=4;else if(/recibido|entregado|efectivo/.test(L))s=2;else if(/base|iva|cambio|devolver|dto|descuento|precio|litro/.test(L))s=.2;
+    if(!im.length&&s===8&&ls[i+1]){const m=ls[i+1].match(/^\D{0,3}(\d{1,5})[.,](\d{2})\D{0,5}$/);if(m){im.push(r2(+m[1]+m[2]/100))}}
+    im.forEach(n=>pt.set(n,(pt.get(n)||0)+s))});
+  if(pt.size){const mx=Math.max(...pt.keys());r.total=[...pt].map(([n,s])=>[n,s+(n===mx?1.5:0)]).sort((a,b)=>b[1]-a[1]||b[0]-a[0])[0][0]}
+  /* fecha y hora */
+  const lim=hoy(),min=iso(new Date(Date.now()-400*864e5)),fe=(y,m,d)=>{y=+y<100?2000+ +y:+y;const D=new Date(y,m-1,+d);if(D.getMonth()!==m-1||D.getDate()!==+d)return;const s=iso(D);if(s<=lim&&s>=min)return s};let lf=-1;
+  for(let i=0;i<ls.length&&!r.fecha;i++){const l=ls[i];for(const m of l.matchAll(/(\d{1,2})\s?[\/.\-]\s?(\d{1,2})\s?[\/.\-]\s?(20\d{2}|\d{2})(?!\d)/g))r.fecha||=fe(m[3],+m[2],m[1]);
+    let m;if(!r.fecha&&(m=l.match(/(20\d{2})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/)))r.fecha=fe(m[1],+m[2],m[3]);if(!r.fecha&&(m=llano(l).match(/(\d{1,2})[ \-\/.]*(?:de )?([a-z]{3})[a-z]*\.?[ \-\/.]*(?:de )?(20\d{2}|\d{2})\b/))&&MES[m[2]])r.fecha=fe(m[3],MES[m[2]],m[1]);if(r.fecha)lf=i}
+  const ho=ls.flatMap((l,i)=>[...l.matchAll(/(?<![\d:])([01]?\d|2[0-3])\s?[:;]\s?([0-5]\d)(?::[0-5]\d)?(?!\d)/g)].map(m=>[Math.abs(i-(lf<0?0:lf)),p2(m[1])+':'+m[2]])).sort((a,b)=>a[0]-b[0]);if(ho.length)r.hora=ho[0][1];
+  /* localidad: junto al código postal, y si no, una conocida */
+  const lim2=s=>{s=(s||'').replace(/\bC\.?\s?P\.?:?/gi,'').replace(/\(.*?\)/g,'').replace(/[^\p{L}\s'’\-\/]/gu,' ').replace(/\s+/g,' ').trim();return s.length>2&&s.length<32&&!/tel|tlf|cif|nif|total|factura|euro|iva/i.test(s)?s:''};
+  const conocidos=[...new Set([...[...gastos.values()].map(g=>g.localidad).filter(Boolean),...SITIOS])],titulo=s=>{const k=conocidos.find(c=>llano(c)===llano(s));return k||s.toLowerCase().replace(/(^|[\s\-\/])\p{L}/gu,x=>x.toUpperCase())};
+  for(const l of ls.slice(0,Math.max(14,ls.length))){const m=l.match(/(?<![\d\-])(0[1-9]|[1-4]\d|5[0-2])\d{3}(?!\d)/);if(!m||/tel|tlf|cif|nif|factura/i.test(l))continue;const a=lim2(l.slice(m.index+5).split(',')[0]),b=lim2(l.slice(0,m.index).split(',').pop());const s=a||b;if(s){r.localidad=titulo(s);break}}
+  if(!r.localidad){const T=' '+llano(t).replace(/[^a-zñ\-]+/g,' ')+' ',k=conocidos.filter(c=>T.includes(' '+llano(c)+' ')).sort((a,b)=>b.length-a.length)[0];if(k)r.localidad=k}
+  /* tipo */
+  const T=llano(t),k=TIPICOS.find(([x])=>x.test(T));let ti=k?.[1];if(COMER.test(T)&&ti!=='Hotel'&&ti!=='Gasolina'||!ti){const h=r.hora?+r.hora.slice(0,2)+ +r.hora.slice(3)/60:null;if(COMER.test(T)&&h!=null)ti=h<12?'Desayuno':h<18?'Comida':'Cena';else if(COMER.test(T))ti='Comida'}
+  if(ti&&aj.tipos.includes(ti))r.tipo=ti;return r}
+
+const memoria=new Map;
+async function lienzoDe(id){let c=memoria.get(id);if(!c){c=await aLienzo(new Blob([(await trae('fotos',id)).orig],{type:'image/jpeg'}),2200);guardaMem(id,c)}return c}
+const guardaMem=(id,c)=>{memoria.set(id,c);if(memoria.size>2)memoria.delete(memoria.keys().next().value)};
+async function ponRecorte(id,c,q,aclarar=true,importado=false){
+  const n=enderezar(c,q,aclarar),v=await trae('fotos',id);if(!v||!gastos.has(id))return n;v.rec=await buf(n,.8);await pon('fotos',v);
+  const m=document.createElement('canvas');m.width=92;m.height=116;const k=92/n.width;m.getContext('2d').fillStyle='#fff';m.getContext('2d').fillRect(0,0,92,116);m.getContext('2d').drawImage(n,0,0,92,n.height*k);
+  const g={...gastos.get(id),mini:m.toDataURL('image/jpeg',.6),ancho:n.width,alto:n.height,esq:q};if(importado){await pon('gastos',g);gastos.set(id,g)}else await ponGasto(g);
+  if(abierto===id&&!corte)verFoto(v.rec);return n}
+let cola=Promise.resolve();
+const leer=(id,forzar)=>{if(work.has(id))return;work.add(id);if(abierto===id){$('estado').textContent='Leyendo el ticket…';$('releer').disabled=$('recortar').disabled=true}pinta();return cola=cola.then(()=>leerYa(id,forzar))};
+async function leerYa(id,forzar){let msg;
+  try{const c=await lienzoDe(id),claro=enderezar(c,TODO,true);let R,por='';
+    if(aj.clave&&usoMes()>=TOPE_OCR)por='has llegado a '+TOPE_OCR+' lecturas este mes';else if(aj.clave)try{R=lineasDe(await vision(c,aj.clave),claro.width/c.width)}catch(e){console.error(e);por=errorOcr(e)}
+    const enLinea=!!R;R??=await lee(claro);const {texto,lineas}=R;let d=extrae(texto);
+    const g0=gastos.get(id);if(!g0)return;const q=forzar&&g0.esq?g0.esq:encuadre(claro,lineas),n=await ponRecorte(id,c,q);
+    if(!enLinea&&(!d.total||!d.fecha||!d.localidad||!d.hora||forzar)){const e=extrae((await lee(n)).texto);d={...e,...d}}
+    if(!gastos.has(id))return;const g={...gastos.get(id)};
+    if(!g.ok){for(const k of ['total','fecha','hora','localidad','tipo'])if(d[k]!=null)g[k]=d[k];g.falta=['total','fecha','hora','localidad'].filter(k=>d[k]==null);await ponGasto(g)}
+    if(abierto===id){for(const [k,v] of Object.entries(d))if(forzar||!tocados.has(k))mete(k,v);if(!cTocado){cSel=[...cliDe(f.elements.fecha.value)];verF(txtDia(f.elements.fecha.value))}comprobar(['total','fecha','hora','localidad'].filter(k=>d[k]==null))}
+    msg=(por?`Leído sin conexión: ${por}. `:'')+(d.total?'Comprueba el total y guarda.':'No he encontrado el total. Escríbelo tú.')}
+  catch(e){console.error(e);msg='No he podido leerlo. Escribe los datos: la foto está guardada.'}
+  finally{work.delete(id);if(abierto===id){$('estado').textContent=msg||'';$('releer').disabled=$('recortar').disabled=false}pinta()}}
+async function entrar(files){avisar('');const l=[...files];
+  for(const file of l){try{const c=await aLienzo(file,2200),id=nid(),g={id,hoja:aj.hoja,creado:Date.now(),mod:Date.now(),ok:false,total:null,fecha:hoy(),hora:'',localidad:'',tipo:'',nota:'',falta:[]};
+      const orig=await buf(c,.8);await tx(['gastos','fotos'],'readwrite',([a,b])=>{a.put(g);b.put({id,orig})});gastos.set(id,g);guardaMem(id,c);sincPronto();pinta();if(l.length===1)abrir(id);leer(id)}
+    catch(e){console.error(e);avisar(e?.message==='img'?'Ese archivo no se puede abrir como imagen.':e?.name==='QuotaExceededError'?'No queda espacio en el móvil para esta foto. Libera espacio y repítela.':'No se ha guardado la foto. Hazla otra vez con la cámara del móvil y súbela desde Galería.')}}}
+for(const i of ['camara','galeria'])$(i).onchange=e=>{const l=[...e.target.files];e.target.value='';entrar(l)};
+
+/* ================= ficha ================= */
+const mete=(k,v)=>{const e=f.elements[k];if(e)e.value=k==='total'?(v==null?'':nf.format(v)):v??''};
+let fotoU;const verFoto=b=>{if(fotoU)URL.revokeObjectURL(fotoU);fotoU=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}));$('foto').src=fotoU};
+let faltan=[];
+function comprobar(fa){if(fa)faltan=fa;const a=[],t=num(f.elements.total.value),fe=f.elements.fecha.value,ho=f.elements.hora.value;
+  const fal=faltan.filter(k=>!tocados.has(k));if(fal.length&&!gastos.get(abierto)?.ok)a.push('No he podido leer: '+fal.map(k=>k==='fecha'?'fecha (he puesto la de hoy)':k).join(', ')+'.');
+  const d=[...gastos.values()].find(g=>g.id!==abierto&&g.ok&&t!=null&&g.total===t&&g.fecha===fe&&(!ho||!g.hora||g.hora===ho));if(d)a.push(`Puede estar repetido: ya tienes ${din(d.total)} el ${fechaES(d.fecha)} en «${hojas.get(d.hoja)?.nombre||''}».`);
+  if(fe>hoy())a.push('La fecha es posterior a hoy.');$('dudas').textContent=a.join('\n');$('dudas').hidden=!a.length}
+async function abrir(id){const g=gastos.get(id);if(!g)return;abierto=id;tocados=new Set;cTocado=false;verCorte(null);
+  $('fichaT').textContent=g.ok?'Gasto':'Revisar ticket';$('guardar').textContent=g.ok?'Guardar cambios':'Guardar gasto';$('borrar').textContent='Borrar';$('releer').disabled=$('recortar').disabled=work.has(id);$('estado').textContent=work.has(id)?'Leyendo el ticket…':'';
+  const ts=[...new Set([...aj.tipos,g.tipo].filter(Boolean))];$('fTipo').innerHTML='<option value="">Elige…</option>'+ts.map(t=>`<option>${esc(t)}</option>`).join('');
+  $('fHoja').innerHTML=[...hojas.values()].map(h=>`<option value="${esc(h.id)}">${esc(h.nombre)}</option>`).join('');
+  $('locs').innerHTML=[...new Set([...gastos.values()].map(x=>x.localidad).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
+  for(const k of ['total','tipo','fecha','hora','localidad','hoja','nota'])mete(k,g[k]);cSel=[...cliDe(g.fecha)];verF(txtDia(g.fecha));comprobar(g.falta||[]);
+  $('foto').removeAttribute('src');$('dFicha').showModal();$('dFicha').scrollTop=0;const v=await trae('fotos',id);if(abierto===id&&v)verFoto(v.rec||v.orig)}
+$('dFicha').addEventListener('close',()=>{abierto=null;verCorte(null)});
+f.oninput=e=>{const n=e.target.name;if(!n)return;tocados.add(n);if(n==='fecha'){if(!cTocado)cSel=[...cliDe(e.target.value)];verF(txtDia(e.target.value))}comprobar()};
+f.onsubmit=async e=>{e.preventDefault();const id=abierto,v=Object.fromEntries(['tipo','fecha','hora','localidad','hoja','nota'].map(k=>[k,f.elements[k].value.trim()]));v.total=num(f.elements.total.value);
+  const no=(t,k)=>{$('estado').textContent=t;f.elements[k].focus()};if(v.total==null)return no('Falta el total.','total');if(!v.tipo)return no('Elige el tipo de gasto.','tipo');if(!v.fecha)return no('Falta la fecha.','fecha');
+  try{const g={...gastos.get(id),...v,ok:true,falta:[]};await ponGasto(g);if(cTocado)await guardaDia(v.fecha,cSel);aj.hoja=v.hoja;await guardaAj();$('dFicha').close();pinta()}catch{$('estado').textContent='No se ha guardado. Inténtalo otra vez.'}};
+$('borrar').onclick=async()=>{if($('borrar').textContent==='Borrar'){$('borrar').textContent='¿Seguro? Borrar';setTimeout(()=>$('borrar').textContent='Borrar',4000);return}
+  const id=abierto;await tx(['gastos','fotos'],'readwrite',([a,b])=>{a.delete(id);b.delete(id)});gastos.delete(id);aj.borrados=[...(aj.borrados||[]),id].slice(-500);await guardaAj();sincPronto();$('dFicha').close();pinta()};
+$('releer').onclick=()=>leer(abierto,true);
+/* recorte a mano */
+let corte=null,cual=-1;const svg=$('puntos'),im=$('foto');
+function verCorte(q){corte=q;svg.toggleAttribute('hidden',!q);$('marco').classList.toggle('corte',!!q);$('aplicar').hidden=$('entera').hidden=!q;$('recortar').hidden=$('releer').hidden=!!q;dib()}
+function dib(){if(!corte)return;const w=im.clientWidth,h=im.clientHeight;Object.assign(svg.style,{left:im.offsetLeft+'px',top:im.offsetTop+'px',width:w+'px',height:h+'px'});svg.setAttribute('viewBox',`0 0 ${w||1} ${h||1}`);svg.querySelector('polygon').setAttribute('points',corte.map(([x,y])=>x*w+','+y*h).join(' '));svg.querySelectorAll('circle').forEach((c,i)=>{c.setAttribute('cx',corte[i][0]*w);c.setAttribute('cy',corte[i][1]*h)})}
+im.addEventListener('load',dib);addEventListener('resize',dib);
+$('recortar').onclick=async()=>{const id=abierto,v=await trae('fotos',id);if(abierto!==id)return;verFoto(v.orig);verCorte((gastos.get(id).esq||TODO).map(p=>[...p]));$('estado').textContent='Arrastra las cuatro esquinas hasta el borde del ticket.'};
+$('entera').onclick=()=>{corte=TODO.map(p=>[...p]);dib()};
+svg.onpointerdown=e=>{const r=svg.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let m=70;cual=-1;corte.forEach((p,i)=>{const d=Math.hypot(p[0]*r.width-x,p[1]*r.height-y);if(d<m){m=d;cual=i}});if(cual>-1){svg.setPointerCapture(e.pointerId);e.preventDefault()}};
+svg.onpointermove=e=>{if(cual<0||!corte)return;const r=svg.getBoundingClientRect();corte[cual]=[tope((e.clientX-r.left)/r.width),tope((e.clientY-r.top)/r.height)];dib()};
+svg.onpointerup=svg.onpointercancel=()=>{cual=-1};
+$('aplicar').onclick=async()=>{const id=abierto,q=corte;if(!valida(q)){$('estado').textContent='Las esquinas se cruzan. Colócalas en las cuatro puntas del ticket.';return}
+  $('estado').textContent='Recortando…';verCorte(null);try{await ponRecorte(id,await lienzoDe(id),q);$('estado').textContent='Recorte guardado.'}catch{$('estado').textContent='No se ha guardado el recorte.'}pinta()};
+
+/* ================= informe ================= */
+let listoArch=null;
+async function comparte(...l){const files=l.map(x=>new File([x.data],x.filename,{type:x.data.type}));
+  if(navigator.canShare?.({files})){await navigator.share({files});return}
+  for(const {filename,data} of l){const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);await new Promise(r=>setTimeout(r,250))}}
+const elegidos=()=>deHoja().filter(g=>g.ok).sort(orden).map((g,i)=>({...g,n:i+1}));
+const quien=()=>[aj.nombre,aj.empresa].filter(Boolean).join(' · '),limpio=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w .-]/g,'').trim().replace(/\s+/g,'_')||'Hoja';
+$('abrirInforme').onclick=()=>{const l=elegidos(),p=deHoja().length-l.length,sc=new Set(l.map(g=>g.fecha).filter(d=>!cliDe(d).length)).size;$('resumen').textContent=`${hojas.get(aj.hoja).nombre}: ${l.length===1?'1 gasto':l.length+' gastos'}, ${din(suma(l))}`;
+  $('faltan').textContent=[p?(p===1?'Hay 1 ticket por revisar que no entra.':`Hay ${p} tickets por revisar que no entran.`):'',sc?(sc===1?'Hay 1 día sin clientes.':`Hay ${sc} días sin clientes.`):''].filter(Boolean).join(' ');$('xls').disabled=$('pdf').disabled=!l.length;$('estInf').textContent='';$('enviarInf').hidden=true;$('dInf').showModal()};
+async function sacar(fn){$('xls').disabled=$('pdf').disabled=true;$('enviarInf').hidden=true;$('estInf').textContent='Preparando el archivo…';
+  try{listoArch=await fn();if(await escribeEn('Informes/'+listoArch.filename,listoArch.data))listoArch.nota=(listoArch.nota||'')+'. Guardado en la carpeta, en Informes.';$('estInf').textContent='Listo: '+listoArch.filename+(listoArch.nota||'');$('enviarInf').hidden=false}catch(e){console.error(e);$('estInf').textContent='No se ha podido crear el archivo. Inténtalo otra vez.'}finally{$('xls').disabled=$('pdf').disabled=false}}
+$('enviarInf').onclick=()=>comparte(listoArch).catch(e=>{if(e?.name!=='AbortError')$('estInf').textContent='No se ha podido compartir. Prepara el archivo otra vez.'});
+$('xls').onclick=()=>sacar(excel);$('pdf').onclick=()=>sacar(pdf);
+const cliX=id=>clientes.get(id)||cliViejos.get(id)||{codigo:'',nombre:id};
+async function excel(){await lib('exceljs.min.js');const l=elegidos(),h=hojas.get(aj.hoja),wb=new ExcelJS.Workbook,num2='#,##0.00';
+  const hoja=(nom,C)=>{const ws=wb.addWorksheet(nom,{views:[{state:'frozen',ySplit:4}],pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});C.forEach(([,w],i)=>ws.getColumn(i+1).width=w);ws.getCell('A1').value=h.nombre;ws.getCell('A1').font={bold:true,size:16};ws.getCell('A2').value=quien();
+    C.forEach(([t],i)=>{const c=ws.getRow(4).getCell(i+1);c.value=t;c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF111111'}}});return ws};
+  const fe=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,d))},ctres=d=>{const c=cliDe(d).map(cliX);return[0,1,2].flatMap(i=>[c[i]?.codigo||'',(c[i]?.nombre||'')+(c[i]?.pot?' (potencial)':'')])},CC=[1,2,3].flatMap(i=>[['Código '+i,12],['Cliente '+i,26]]);
+  const ws=hoja('Gastos',[['Nº',5],['Fecha',12],['Hora',8],['Tipo de gasto',16],['Localidad o país',22],['Total €',12],...CC,['Nota',30]]),u=4+l.length;
+  l.forEach((g,i)=>{const r=ws.getRow(5+i);r.values=[g.n,fe(g.fecha),g.hora||'',g.tipo,g.localidad||'',g.total,...ctres(g.fecha),g.nota||''];r.getCell(2).numFmt='dd/mm/yyyy';r.getCell(6).numFmt=num2;r.eachCell({includeEmpty:true},c=>c.border={bottom:{style:'hair',color:{argb:'FFBBBBBB'}}})});
+  const t=ws.getRow(u+1);t.getCell(4).value='Total';t.getCell(6).value={formula:`SUM(F5:F${u})`,result:suma(l)};t.getCell(6).numFmt=num2;t.font={bold:true};ws.autoFilter={from:{row:4,column:1},to:{row:u,column:13}};
+  const D=[...new Set(l.map(g=>g.fecha))],w2=hoja('Por día',[['Fecha',12],['Tickets',10],['Total €',12],...CC]);
+  D.forEach((d,i)=>{const x=l.filter(g=>g.fecha===d),r=w2.getRow(5+i);r.values=[fe(d),null,null,...ctres(d)];r.getCell(1).numFmt='dd/mm/yyyy';r.getCell(2).value={formula:`COUNTIF(Gastos!B$5:B$${u},A${5+i})`,result:x.length};r.getCell(3).value={formula:`SUMIF(Gastos!B$5:B$${u},A${5+i},Gastos!F$5:F$${u})`,result:suma(x)};r.getCell(3).numFmt=num2});
+  const T=[...new Set(l.map(g=>g.tipo))],w3=hoja('Por tipo',[['Tipo de gasto',20],['Tickets',10],['Total €',12]]);
+  T.forEach((k,i)=>{const x=l.filter(g=>g.tipo===k),r=w3.getRow(5+i);r.getCell(1).value=k;r.getCell(2).value={formula:`COUNTIF(Gastos!D$5:D$${u},A${5+i})`,result:x.length};r.getCell(3).value={formula:`SUMIF(Gastos!D$5:D$${u},A${5+i},Gastos!F$5:F$${u})`,result:suma(x)};r.getCell(3).numFmt=num2});
+  return{filename:limpio(h.nombre)+'.xlsx',data:new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}}
+/* coloca los tickets en columnas; uno apaisado ocupa dos */
+function colocar(l,n){const M=8,G=4,Y0=19,YF=289,LB=10,cw=(210-2*M-(n-1)*G)/n,mitad=(YF-Y0-G)/2;
+  const pack=o=>{const pg=[];return{pos:o.map(g=>{const a=(g.alto||4)/(g.ancho||3),sp=a<.55?Math.min(n,2):1,w=cw*sp+G*(sp-1);let h=Math.min(w*a,YF-Y0-LB)+LB;if(h>mitad&&h<mitad*1.3)h=mitad;
+      for(let p=0;;p++){pg[p]??=Array(n).fill(Y0);let b=null;for(let c=0;c+sp<=n;c++){const y=Math.max(...pg[p].slice(c,c+sp));if(y+h<=YF+.01&&(!b||y<b.y))b={c,y}}if(b){for(let c=b.c;c<b.c+sp;c++)pg[p][c]=b.y+h+G;return[g,{p,x:M+b.c*(cw+G),y:b.y,w,h,LB}]}}}),n:pg.length}};
+  const A=pack(l),B=pack([...l].sort((a,b)=>(b.alto||4)/(b.ancho||3)-(a.alto||4)/(a.ancho||3)));return B.n<A.n?B:A}
+async function pdf(){await lib('jspdf.umd.min.js');const l=elegidos(),h=hojas.get(aj.hoja),d=new jspdf.jsPDF({unit:'mm',format:'a4',compress:true}),corta=(t,w)=>{t=String(t||'');if(d.getTextWidth(t)<=w)return t;while(t&&d.getTextWidth(t+'…')>w)t=t.slice(0,-1);return t+'…'};
+  const cab=t=>{d.setFont('helvetica','bold').setFontSize(13).setTextColor(0);d.text(corta(t,130),8,12);d.setFont('helvetica','normal').setFontSize(8.5);d.text(corta(quien(),60),202,12,{align:'right'});d.setDrawColor(0).setLineWidth(.6).line(8,15,202,15)};
+  const K=[[8,8,'Nº'],[17,18,'Fecha'],[37,10,'Hora'],[49,24,'Tipo'],[75,34,'Localidad'],[111,68,'Clientes']];let y=999,prim=true;
+  for(const g of l){if(y>280){if(!prim)d.addPage();prim=false;cab(h.nombre);y=22;d.setFont('helvetica','bold').setFontSize(8.5);K.forEach(([x,,s])=>d.text(s,x,y));d.text('Total €',202,y,{align:'right'});y+=6;d.setFont('helvetica','normal')}
+    [String(g.n),fechaES(g.fecha),g.hora,g.tipo,g.localidad,cliDe(g.fecha).map(i=>cliX(i).nombre).join(', ')].forEach((s,i)=>d.text(corta(s,K[i][1]),K[i][0],y));d.text(nf.format(g.total),202,y,{align:'right'});d.setDrawColor(210).setLineWidth(.1).line(8,y+1.8,202,y+1.8);y+=6}
+  d.setFont('helvetica','bold').setFontSize(11);d.text('Total  '+din(suma(l)),202,y+3,{align:'right'});
+  const base=d.getNumberOfPages(),{n,pos}=colocar(l,+$('cols').value);for(let i=0;i<n;i++){d.addPage();cab(h.nombre)}let k=0,mal=0;
+  for(const [g,p] of pos){$('estInf').textContent=`Colocando ticket ${++k} de ${l.length}…`;d.setPage(base+1+p.p);d.setDrawColor(90).setLineWidth(.2).rect(p.x,p.y,p.w,p.h);d.setTextColor(0).setFont('helvetica','bold').setFontSize(8);const im=din(g.total),iw=d.getTextWidth(im);
+    d.text(corta(`${g.n}. ${fechaES(g.fecha)} ${g.hora||''}`,p.w-iw-6),p.x+2,p.y+4);d.text(im,p.x+p.w-2,p.y+4,{align:'right'});d.setFont('helvetica','normal');d.text(corta([g.tipo,g.localidad].filter(Boolean).join(' · '),p.w-4),p.x+2,p.y+8);
+    try{const v=await trae('fotos',g.id),by=new Uint8Array(v.rec||v.orig),q=d.getImageProperties(by),e=Math.min((p.w-2)/q.width,(p.h-p.LB-1)/q.height),w=q.width*e;d.addImage(by,'JPEG',p.x+(p.w-w)/2,p.y+p.LB,w,q.height*e,g.id,'NONE')}catch{mal++;d.text('Foto no disponible',p.x+2,p.y+16)}}
+  const N=d.getNumberOfPages();for(let i=1;i<=N;i++){d.setPage(i).setFont('helvetica','normal').setFontSize(8).setTextColor(90);d.text(`Página ${i} de ${N}`,202,294,{align:'right'})}
+  return{filename:limpio(h.nombre)+'_tickets.pdf',data:new Blob([d.output('arraybuffer')],{type:'application/pdf'}),nota:mal?`. Faltan ${mal} fotos.`:''}}
+
+/* ================= ajustes ================= */
+function pintaAj(){const p=[...clientes.values()].filter(c=>c.pot).length,n=clientes.size-p;$('cliEst').textContent=clientes.size?`${n} clientes y ${p} potenciales.`:'Todavía no hay ninguno.';
+  $('ocrEst').textContent=aj.clave?`Lectura en línea activada. Este mes: ${usoMes()} de ${TOPE_OCR} lecturas. Sin conexión lee el propio móvil.`:'Ahora lee el propio móvil, sin conexión. Con una clave de Google lee mejor.';$('quitaClave').hidden=!aj.clave}
+$('abrirAjustes').onclick=()=>{pintaAj();pintaCarpeta();$('aTipos').value=aj.tipos.join('\n');$('aNom').value=aj.nombre;$('aEmp').value=aj.empresa;$('cClave').value='';$('estCli').textContent=$('estOcr').textContent=$('estCar').textContent='';$('dAj').showModal();preparaMes();
+  navigator.storage?.estimate?.().then(e=>$('espacio').textContent=`Versión ${APP_VERSION}. Ocupa ${Math.round(e.usage/1048576)} MB en el móvil.`)};
+$('fOcr').onsubmit=async e=>{e.preventDefault();const k=$('cClave').value.trim();if(!k)return;$('estOcr').textContent='Probando la clave…';const c=document.createElement('canvas');c.width=200;c.height=60;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,200,60);g.fillStyle='#000';g.font='30px sans-serif';g.fillText('TOTAL',20,40);
+  try{await vision(c,k);aj.clave=k;await guardaAj();$('cClave').value='';$('estOcr').textContent='Funciona. Los próximos tickets se leen en línea.'}catch(er){console.error(er);$('estOcr').textContent='No se ha guardado: '+errorOcr(er)+'.'}pintaAj()};
+$('quitaClave').onclick=async()=>{aj.clave='';await guardaAj();$('estOcr').textContent='Clave borrada de este móvil.';pintaAj()};
+$('aNom').onchange=$('aEmp').onchange=()=>{aj.nombre=$('aNom').value.trim();aj.empresa=$('aEmp').value.trim();guardaAj()};
+$('aTipos').onchange=()=>{const t=[...new Set($('aTipos').value.split('\n').map(s=>s.trim()).filter(Boolean))];if(t.length){aj.tipos=t;guardaAj()}};
+$('fc').onsubmit=async e=>{e.preventDefault();const nombre=$('cNom').value.trim(),codigo=$('cCod').value.trim();if(!nombre){$('estCli').textContent='Falta el nombre del cliente.';return}const c={id:codigo||'n:'+llano(nombre),codigo,nombre};await pon('clientes',c);clientes.set(c.id,c);$('cNom').value=$('cCod').value='';$('estCli').textContent='Cliente añadido solo en este móvil. Ponlo también en tu Excel.';pintaAj()};
+/* lee una lista de clientes (.xlsx o .csv): columna de código y columna de nombre */
+async function leeLista(file,pot){let filas=[];
+  if(/\.xlsx$/i.test(file.name)){await lib('exceljs.min.js');const wb=new ExcelJS.Workbook;await wb.xlsx.load(await file.arrayBuffer());wb.worksheets[0].eachRow(r=>{const v=[];r.eachCell({includeEmpty:true},(c,i)=>v[i-1]=String(c.text??'').trim());filas.push(v)})}
+  else{const by=await file.arrayBuffer();let t=new TextDecoder('utf-8').decode(by);if(t.includes('\ufffd'))t=new TextDecoder('windows-1252').decode(by);t=t.replace(/^\ufeff/,'');const s=[';','\t',','].sort((a,b)=>t.split('\n')[0].split(b).length-t.split('\n')[0].split(a).length)[0];filas=t.split(/\r?\n/).map(l=>(l.match(new RegExp(`("([^"]|"")*"|[^${s}]*)(${s}|$)`,'g'))||[]).map(x=>x.replace(new RegExp(s+'$'),'').trim().replace(/^"|"$/g,'').replace(/""/g,'"')))}
+  filas=filas.map(r=>Array.from(r,x=>x||'')).filter(r=>r.some(Boolean));let ic=-1,ino=-1,ini=0;const cab=filas.slice(0,8).map(r=>r.map(llano));
+  cab.some((r,i)=>{const a=r.findIndex(x=>/^(cod|n[ºo°.]|num|id\b)/.test(x)),b=r.findIndex((x,j)=>j!==a&&/nombre|cliente|razon|name|empresa/.test(x));if(a>-1&&b>-1){ic=a;ino=b;ini=i+1;return true}});
+  /* sin columna de código: vale con el nombre */
+  if(ino<0)cab.some((r,i)=>{const b=r.findIndex(x=>/^(nombre|cliente|razon social|empresa)s?$/.test(x));if(b>-1){ino=b;ini=i+1;return true}});
+  if(ino<0){if(filas.some(r=>r[1])){ic=0;ino=1}else ino=0}
+  return filas.slice(ini).map(r=>({codigo:ic<0?'':r[ic]||'',nombre:r[ino]||''})).filter(c=>c.nombre).map(c=>({id:(pot?'p:':'')+(c.codigo||'n:'+llano(c.nombre)),...c,pot:!!pot}))}
+/* sustituye una de las dos listas; conserva los clientes ya usados en algún día */
+async function ponClientes(l,pot){const usados=new Set([...dias.values()].flatMap(d=>d.clientes)),ids=new Set(l.map(c=>c.id)),t=[...[...clientes.values()].filter(c=>!ids.has(c.id)&&(!!c.pot!==!!pot||usados.has(c.id))),...l];
+  await tx(['clientes'],'readwrite',([s])=>{s.clear();t.forEach(c=>s.put(c))});clientes=new Map(t.map(c=>[c.id,c]))}
+
+/* ================= carpeta =================
+   Mis gastos/clientes.xlsx, clientes_potenciales.xlsx, AAAA-MM/ (fotos y gastos_AAAA-MM.json), Informes/
+   Android (Chrome): se escribe sola en la carpeta elegida. iPhone: Safari no deja, así que se guarda mes a mes con «Guardar en Archivos». */
+const DIRECTA='showDirectoryPicker'in window;
+let dir=null,dirListo=false,dirError='',hecho={id:'hecho',fotos:{},meses:{},listas:{}};
+const guardaHecho=()=>pon('ajustes',hecho);
+const mesDe=g=>(g.fecha||iso(new Date(g.creado))).slice(0,7);
+const marca=id=>'_'+id.slice(-5)+'.jpg';
+const nomFoto=g=>[g.fecha||iso(new Date(g.creado)),(g.hora||'').replace(':','-'),g.ok?limpio(g.tipo||''):'por-revisar',g.total==null?'':g.total.toFixed(2).replace('.',',')].filter(Boolean).join('_')+marca(g.id);
+const ruta=g=>mesDe(g)+'/'+nomFoto(g);
+const nomMes=m=>{const [y,n]=m.split('-').map(Number),t=new Date(y,n-1,1).toLocaleDateString('es-ES',{month:'long',year:'numeric'});return t[0].toUpperCase()+t.slice(1)};
+const mesesTodos=()=>[...new Set([...[...gastos.values()].map(mesDe),...Object.keys(hecho.meses)])].sort().reverse();
+function datosMes(m){const gs=[...gastos.values()].filter(g=>mesDe(g)===m&&(DIRECTA||g.ok)).sort((a,b)=>a.creado-b.creado),hs=new Set(gs.map(g=>g.hoja)),ds=[...dias.values()].filter(d=>d.id.startsWith(m)),cs=new Set(ds.flatMap(d=>d.clientes));
+  return JSON.stringify({app:'mis-gastos',v:2,mes:m,gastos:gs.map(({mini,...g})=>({...g,foto:nomFoto(g)})),hojas:[...hojas.values()].filter(h=>hs.has(h.id)),dias:ds,clientes:[...clientes.values()].filter(c=>cs.has(c.id)),borrados:aj.borrados||[],ajustes:{tipos:aj.tipos,nombre:aj.nombre,empresa:aj.empresa}},null,1)}
+/* en el iPhone no se puede renombrar lo ya guardado: basta con que la foto esté en su mes, y se guarda ya revisada */
+const guardada=g=>DIRECTA?hecho.fotos[g.id]===ruta(g):(hecho.fotos[g.id]||'').startsWith(mesDe(g)+'/');
+const pendientes=m=>[...gastos.values()].filter(g=>(!m||mesDe(g)===m)&&(DIRECTA||g.ok)&&!guardada(g));
+const firmaMes=m=>{const d=datosMes(m);if(DIRECTA)return d;const {borrados,ajustes,...o}=JSON.parse(d);return JSON.stringify(o)};
+const mesPend=m=>pendientes(m).length>0||hecho.meses[m]!==undefined&&hecho.meses[m]!==firmaMes(m);
+
+/* --- escribir (Android) --- */
+async function sitio(r,crear){const p=r.split('/'),n=p.pop();let d=dir;for(const x of p)d=await d.getDirectoryHandle(x,{create:crear});return[d,n]}
+async function escribe(r,datos){const [d,n]=await sitio(r,true),w=await(await d.getFileHandle(n,{create:true})).createWritable();try{await w.write(datos);await w.close()}catch(e){await w.abort?.().catch(()=>{});throw e}}
+async function borraArch(r){try{const [d,n]=await sitio(r,false);await d.removeEntry(n)}catch(e){if(e.name!=='NotFoundError')throw e}}
+async function escribeEn(r,datos){if(!dirListo)return false;try{await escribe(r,datos);return true}catch(e){falla(e);return false}}
+const falla=e=>{console.error(e);dirListo=false;dirError='No puedo escribir en la carpeta. Puede que se haya movido o que falte el permiso.';pintaCarpeta()};
+let espera,cadena=Promise.resolve();
+const sincPronto=()=>{clearTimeout(espera);espera=setTimeout(()=>{sinc();pintaCarpeta()},1200)};
+const sinc=()=>cadena=cadena.then(async()=>{if(!dirListo)return;
+  try{for(const g of [...gastos.values()]){const r=ruta(g),v=hecho.fotos[g.id];if(v===r)continue;const x=await trae('fotos',g.id);if(!x)continue;await escribe(r,x.orig);hecho.fotos[g.id]=r;await guardaHecho();if(v)await borraArch(v)}
+    for(const [id,r] of Object.entries(hecho.fotos))if(!gastos.has(id)){await borraArch(r);delete hecho.fotos[id];await guardaHecho()}
+    for(const m of mesesTodos()){const t=datosMes(m);if(hecho.meses[m]!==t){await escribe(`${m}/gastos_${m}.json`,t);hecho.meses[m]=t;await guardaHecho()}}
+    dirError=''}catch(e){falla(e)}pintaCarpeta()});
+
+/* --- leer: vale igual para la carpeta de Android y para los archivos elegidos en el iPhone --- */
+async function listaDir(d,pre='',n=0){const l=[];for await(const [k,h] of d.entries()){if(h.kind==='file')l.push({nombre:k,ruta:pre+k,abre:()=>h.getFile()});else if(n<1&&k!=='Informes')l.push(...await listaDir(h,pre+k+'/',n+1))}return l}
+async function importa(l){const av=[],r={tickets:0,sinFoto:0};
+  for(const pot of [false,true]){const c=l.filter(x=>/client/i.test(x.nombre)&&/potencial/i.test(x.nombre)===pot&&!/^[~.]/.test(x.nombre)),x=c.find(x=>/\.xlsx$/i.test(x.nombre))||c.find(x=>/\.(csv|txt)$/i.test(x.nombre)),que=pot?'clientes potenciales':'clientes';
+    if(!x){if(c.length)av.push(`Guarda la lista de ${que} como .xlsx.`);continue}
+    try{const file=await x.abre(),firma=[file.name,file.size,file.lastModified].join('|');if(hecho.listas[que]===firma&&[...clientes.values()].some(c=>!!c.pot===pot))continue;const f=await leeLista(file,pot);if(!f.length)throw new Error('vacía');await ponClientes(f,pot);hecho.listas[que]=firma;r[que]=f.length}catch(e){console.error(e);av.push(`No he podido leer la lista de ${que}.`)}}
+  const ds=[];for(const x of l.filter(x=>/^gastos_\d{4}-\d{2}.*\.json$/i.test(x.nombre)))try{const d=JSON.parse(await(await x.abre()).text());if(d.app==='mis-gastos')ds.push(d)}catch(e){console.error(e);av.push(`${x.nombre} está dañado.`)}
+  const vacio=!gastos.size,bor=new Set([...(aj.borrados||[]),...ds.flatMap(d=>d.borrados||[])]);
+  if(ds.length){aj.borrados=[...bor].slice(-500);if(vacio)Object.assign(aj,ds.sort((a,b)=>a.mes.localeCompare(b.mes)).at(-1).ajustes);
+    for(const [k,m] of [['hojas',hojas],['dias',dias],['clientes',clientes]])for(const v of ds.flatMap(d=>d[k]||[]))if(!m.has(v.id)||k!=='clientes'&&(v.mod||0)>(m.get(v.id).mod||0)){await pon(k,v);m.set(v.id,v)}
+    const mejor=new Map;for(const {foto,...g} of ds.flatMap(d=>d.gastos))if(!bor.has(g.id)&&(g.mod||0)>(mejor.get(g.id)?.mod??-1))mejor.set(g.id,g);
+    for(const g of mejor.values()){const y=gastos.get(g.id);if(y&&(y.mod||0)>=(g.mod||0))continue;
+      if(y){const n={...g,mini:y.mini};await pon('gastos',n);gastos.set(g.id,n);const c=JSON.stringify(y.esq)!==JSON.stringify(g.esq)&&await trae('fotos',g.id);if(c)await ponRecorte(g.id,await lienzoDe(g.id),g.esq||TODO,true,true);continue}
+      const x=l.find(x=>x.nombre===nomFoto(g))||l.find(x=>x.nombre.endsWith(marca(g.id)));$('estCar').textContent=`Recuperando ticket ${++r.tickets}…`;
+      if(!x){r.sinFoto++;await pon('gastos',g);gastos.set(g.id,g);continue}
+      const orig=await(await x.abre()).arrayBuffer();await tx(['gastos','fotos'],'readwrite',([a,b])=>{a.put(g);b.put({id:g.id,orig})});gastos.set(g.id,g);await ponRecorte(g.id,await lienzoDe(g.id),g.esq||TODO,true,true)}
+    /* la hoja vacía que se crea al instalar sobra si ya venía otra con el mismo nombre */
+    for(const h of [...hojas.values()])if(!deHoja(h.id).length&&[...hojas.values()].some(o=>o.id!==h.id&&o.nombre===h.nombre&&deHoja(o.id).length)){await quita('hojas',h.id);hojas.delete(h.id)}
+    if(!hojas.has(aj.hoja)||vacio&&!deHoja().length)aj.hoja=[...gastos.values()].sort(orden).at(-1)?.hoja||[...hojas.keys()].pop();await guardaAj()}
+  /* lo que ya está en la carpeta no se vuelve a guardar */
+  for(const g of gastos.values()){const x=l.find(x=>x.nombre.endsWith(marca(g.id)));if(x){const p=x.ruta.split('/').slice(-2);hecho.fotos[g.id]=DIRECTA?p.join('/'):(/^\d{4}-\d{2}$/.test(p[0])&&p[1]?p[0]:mesDe(g))+'/'+x.nombre}}
+  if(!DIRECTA)for(const d of ds)if(hecho.meses[d.mes]===undefined)hecho.meses[d.mes]=firmaMes(d.mes);
+  await guardaHecho();
+  const t=[];if(r.clientes)t.push(`${r.clientes} clientes`);if(r['clientes potenciales'])t.push(`${r['clientes potenciales']} clientes potenciales`);if(r.tickets)t.push(r.tickets===1?'1 ticket':`${r.tickets} tickets`);
+  if(r.sinFoto)av.push(r.sinFoto===1?'Falta 1 foto.':`Faltan ${r.sinFoto} fotos.`);return (t.length?'Leído: '+t.join(', ')+'. ':'No hay nada nuevo en la carpeta. ')+av.join(' ')}
+async function leeYa(l){$('estCar').textContent='Leyendo la carpeta…';let t;try{t=await importa(l)}catch(e){console.error(e);t='No he podido leer la carpeta. Inténtalo otra vez.'}$('estCar').textContent=t;pintaAj();pinta();preparaMes();return t}
+const enSerie=fn=>cadena=cadena.then(fn).catch(falla);
+const leeDir=()=>enSerie(async()=>{await leeYa(await listaDir(dir));dirListo=true;dirError=''}).then(sinc);
+
+$('carElige').onclick=async()=>{let d;try{d=await showDirectoryPicker({id:'mis-gastos',mode:'readwrite'})}catch(e){if(e.name!=='AbortError'){console.error(e);$('estCar').textContent='No se puede usar esa carpeta. Crea una llamada «Mis gastos» dentro de Documentos y elígela.'}return}
+  dirListo=false;await cadena;if(!dir||!await dir.isSameEntry(d).catch(()=>false))hecho={id:'hecho',fotos:{},meses:{},listas:{}};dir=d;await pon('ajustes',{id:'carpeta',h:d,nombre:d.name});await leeDir()};
+$('carLee').onclick=()=>{if(!DIRECTA)$('fCarpeta').click();else if(dir)reconecta()};
+$('carArch').onclick=()=>$('fSueltos').click();
+$('fCarpeta').onchange=$('fSueltos').onchange=e=>{const l=[...e.target.files].map(a=>({nombre:a.name,ruta:a.webkitRelativePath||a.name,abre:async()=>a}));e.target.value='';if(l.length)enSerie(()=>leeYa(l))};
+async function reconecta(){try{if(await dir.requestPermission({mode:'readwrite'})!=='granted'){$('estCar').textContent='Sin permiso no puedo guardar en la carpeta.';return}await leeDir()}catch(e){falla(e)}}
+async function arrancaCarpeta(){hecho={...hecho,...(await trae('ajustes','hecho')||{})};
+  if(DIRECTA){const c=await trae('ajustes','carpeta');dir=c?.h||null;if(dir&&await dir.queryPermission({mode:'readwrite'}).catch(()=>'')==='granted')await leeDir()}pintaCarpeta()}
+
+/* --- guardar por mes (iPhone) --- */
+let lote=null;const LOTE=30;
+async function preparaMes(){lote=null;$('carGuarda').disabled=true;if(DIRECTA)return;const ms=mesesTodos().filter(m=>[...gastos.values()].some(g=>g.ok&&mesDe(g)===m)),antes=$('carMes').value;$('carMeses').hidden=!ms.length;if(!ms.length)return;
+  $('carMes').innerHTML=ms.map(m=>`<option value="${m}">${esc(nomMes(m))}${mesPend(m)?' (por guardar)':''}</option>`).join('');const m=ms.includes(antes)&&(mesPend(antes)||!ms.some(mesPend))?antes:ms.find(mesPend)||ms[0];$('carMes').value=m;await montaLote(m)}
+async function montaLote(m){lote=null;$('carGuarda').disabled=true;const nuevo=mesPend(m),p=nuevo?pendientes(m):[...gastos.values()].filter(g=>g.ok&&mesDe(g)===m),gs=p.slice(0,LOTE),t=firmaMes(m),a=[{filename:`gastos_${m}.json`,data:new Blob([datosMes(m)],{type:'application/json'})}],fotos={};
+  for(const g of gs){const v=await trae('fotos',g.id);if(v){a.unshift({filename:nomFoto(g),data:new Blob([v.orig],{type:'image/jpeg'})});fotos[g.id]=ruta(g)}}
+  if($('carMes').value!==m)return;lote={m,a,t,fotos,resto:p.length>gs.length};const n=a.length-1;$('carGuarda').textContent=nuevo?`Guardar ${n===0?'cambios':n===1?'1 foto':n+' fotos'} en la carpeta ${m}`:`Volver a guardar ${m}`;$('carGuarda').disabled=false}
+$('carMes').onchange=()=>montaLote($('carMes').value);
+$('carGuarda').onclick=async()=>{const l=lote;if(!l)return;try{await comparte(...l.a)}catch(e){$('estCar').textContent=e?.name==='AbortError'?'No se ha guardado.':'No se ha podido abrir el menú de guardar. Inténtalo otra vez.';return}
+  Object.assign(hecho.fotos,l.fotos);if(!l.resto)hecho.meses[l.m]=l.t;await guardaHecho();$('estCar').textContent=l.resto?'Quedan fotos de este mes. Pulsa otra vez.':'Hecho.';await preparaMes();pinta()};
+
+function pintaCarpeta(){const n=pendientes().length;let t='',b='';
+  $('carElige').hidden=!DIRECTA;$('carElige').textContent=dir?'Cambiar de carpeta':'Elegir carpeta';$('carElige').classList.toggle('red',!dir);$('carLee').hidden=DIRECTA&&!dir;$('carLee').textContent=DIRECTA&&!dirListo?'Conectar la carpeta':'Leer la carpeta';$('carArch').hidden=DIRECTA;
+  if(DIRECTA){if(!dir){t='Elige la carpeta donde se guarda todo.';b='Elegir carpeta'}else if(!dirListo){t=dirError||`Conecta la carpeta «${dir.name}» para guardar en ella.`;b='Conectar'}
+    $('carEst').textContent=dirListo?`Carpeta «${dir.name}» conectada. ${n?`Guardando ${n} fotos…`:'Todo guardado.'}`:t}
+  else{if(n){t=n===1?'Hay 1 foto sin guardar en tu carpeta.':`Hay ${n} fotos sin guardar en tu carpeta.`;b='Guardar'}else if(mesesTodos().some(mesPend)){t='Hay cambios sin guardar en tu carpeta.';b='Guardar'}
+    $('carEst').textContent=(t||(gastos.size?'Todo guardado en tu carpeta. ':''))+' Al pulsar Guardar, elige «Guardar en Archivos» y la carpeta del mes dentro de «Mis gastos». Si pregunta, reemplaza el archivo de datos.'}
+  $('carAviso').hidden=!b;$('carTxt').textContent=t;$('carBoton').textContent=b}
+$('carBoton').onclick=()=>{if(DIRECTA&&dir)reconecta();else if(DIRECTA)$('carElige').click();else $('abrirAjustes').click()};
+
+/* ================= arranque ================= */
+async function cargaTodo(){const m=async n=>new Map((await todos(n)).map(x=>[x.id,x]));[gastos,hojas,clientes,dias]=await Promise.all(['gastos','hojas','clientes','dias'].map(m));aj={...aj,...(await trae('ajustes','general')||{})};
+  if(!hojas.size){const s=new Date().toLocaleDateString('es-ES',{month:'long'}),h={id:nid(),creado:Date.now(),mes:hoy().slice(0,7),ambito:'Nacional',pais:'',nombre:`${s[0].toUpperCase()+s.slice(1)} ${new Date().getFullYear()} Nacional`};await pon('hojas',h);hojas.set(h.id,h)}
+  if(!hojas.has(aj.hoja)){aj.hoja=[...hojas.keys()].pop();await guardaAj()}}
+(async()=>{
+  try{bd=await abreBD();await cargaTodo()}catch(e){console.error(e);avisar('No se puede abrir la base de datos. Si estás en navegación privada, sal de ella y vuelve a abrir la app.');return}
+  navigator.storage?.persist?.().catch(()=>{});const inst=matchMedia('(display-mode: standalone)').matches||navigator.standalone;$('instala').hidden=!!inst||gastos.size>0;pinta();arrancaCarpeta();
+  if('serviceWorker'in navigator){try{const r=await navigator.serviceWorker.register('sw.js');const ver=()=>{if(r.waiting&&navigator.serviceWorker.controller)$('nueva').hidden=false};ver();r.addEventListener('updatefound',()=>r.installing?.addEventListener('statechange',ver));
+      $('actualizar').onclick=()=>{navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload());r.waiting?.postMessage('actualiza')};document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}catch(e){console.error(e)}}
+})();

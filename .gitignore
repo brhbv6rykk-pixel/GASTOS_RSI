@@ -1,0 +1,15 @@
+# Repositorio público: aquí solo va el programa.
+# Nunca tickets, listas de clientes, gastos, informes ni claves.
+*.xlsx
+*.xls
+*.csv
+*.pdf
+*.jpg
+*.jpeg
+*.heic
+*.zip
+gastos_*.json
+Mis gastos/
+[0-9][0-9][0-9][0-9]-[0-9][0-9]/
+.env*
+*.key
