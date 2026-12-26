@@ -33,21 +33,21 @@ select{padding-right:30px;background-image:linear-gradient(45deg,transparent 50%
 label{display:grid;gap:3px;font-size:14px;color:var(--mut);align-content:start}
 main{max-width:720px;margin:auto;padding:calc(10px + var(--arr)) 16px calc(130px + var(--aba))}
 .top{display:flex;justify-content:space-between;align-items:center;border-top:8px solid var(--ink);padding-top:8px}.top h1{font-size:20px}
-#volver{margin:8px 0 0 -8px}#hojaNom{font-size:24px}
-#total{font-size:clamp(46px,15vw,84px);margin:16px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.junta button{font-size:15px;padding:8px 10px;flex:1 1 auto}#hojaNom{font-size:22px;margin-top:14px}
+#total{font-size:clamp(34px,10vw,56px);margin:6px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .acc{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .nota{background:var(--soft);padding:12px 14px;margin-top:14px}.nota button{margin-top:8px}
-.grupo{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-weight:700;margin:22px 0 0;padding-top:6px;border-top:2px solid var(--ink)}
-.dia{display:block;width:100%;text-align:left;border:0;padding:2px 0 8px;font-weight:500;font-size:14px;color:var(--mut);min-height:36px;border-bottom:1px solid var(--line)}
+.grupo{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-weight:700;margin:14px 0 0;padding-top:4px;border-top:2px solid var(--ink)}
+.dia{display:block;width:100%;text-align:left;border:0;padding:0 0 4px;font-weight:500;font-size:14px;color:var(--mut);min-height:36px;border-bottom:1px solid var(--line)}
 .dia.no{color:var(--redt)}
-.fila{display:grid;grid-template-columns:46px 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);padding:10px 0;font-weight:400}
-.fila img,.fila i{width:46px;height:58px;object-fit:cover;object-position:top;background:var(--soft);display:block}
+.fila{display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);padding:3px 0;font-weight:400}
+.fila img,.fila i{width:32px;height:38px;object-fit:cover;object-position:top;background:var(--soft);display:block}
 .fila b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.imp{font-weight:700;font-variant-numeric:tabular-nums}
 .rev{color:var(--redt);font-weight:600;font-size:14px}
 .vacio{padding:32px 0;max-width:34ch}.vacio h2{font-size:26px;margin-bottom:8px}
 .barra{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(12px + var(--aba))}
 .barra div{max-width:688px;margin:auto;display:grid;grid-template-columns:2fr 1fr;gap:10px}
-.barra .una{grid-template-columns:1fr}.fila.hoja{grid-template-columns:1fr auto;padding:14px 0}.otro{display:block;font-weight:400}
+.barra .una{grid-template-columns:1fr}.hoja{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;border-bottom:1px solid var(--line)}.hoja .fila b{white-space:normal}.hoja .fila{flex:1 1 200px;border:0;grid-template-columns:1fr auto;padding:12px 0}.quita{font-size:14px;border-color:var(--line);margin:6px 0}.quita.red{border-color:var(--red)}.otro{display:block;font-weight:400}
 .barra label{display:flex;align-items:center;justify-content:center;min-height:56px;font-weight:700;font-size:16px;color:var(--ink);cursor:pointer;border:1.5px solid var(--ink)}
 .barra label.red{color:#fff;border-color:var(--red);font-size:18px}.barra label:focus-within{outline:3px solid var(--redt);outline-offset:2px}
 .fich{position:absolute;opacity:0;width:1px;height:1px;padding:0}
@@ -83,11 +83,10 @@ dialog::backdrop{background:#000a}
     <div id="sinHojas" class="vacio" hidden><h2>Crea tu primera hoja de gastos</h2><p class="mut">Una por mes, nacional o internacional. Después entra en ella y haz las fotos de los tickets.</p></div>
   </section>
   <section id="vHoja" hidden>
-  <button id="volver" class="plain">‹ Hojas de gastos</button>
   <h2 id="hojaNom"></h2>
   <p id="total" class="big">0,00 €</p>
   <p id="cuenta" class="mut"></p>
-  <div class="acc"><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar hoja</button></div>
+  <div class="acc junta"><button id="volver">Hojas de gastos</button><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar</button></div>
   <div id="lista"></div>
   <div id="vacio" class="vacio" hidden><h2>Haz la foto al primer ticket</h2><p class="mut">Que se vea entero, recto y con buena luz. Queda guardado en el móvil en cuanto haces la foto.</p></div>
   </section>

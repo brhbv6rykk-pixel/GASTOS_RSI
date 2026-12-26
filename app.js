@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='4';
+const APP_VERSION='5';
 /* ================= utilidades ================= */
 const $=i=>document.getElementById(i),f=$('f');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -49,28 +49,36 @@ const ordenHojas=()=>[...hojas.values()].sort((a,b)=>b.mes.localeCompare(a.mes)|
 function pintaHojas(){let h='',y='';
   for(const x of ordenHojas()){if(x.mes.slice(0,4)!==y){y=x.mes.slice(0,4);h+=`<p class="grupo">${y}</p>`}
     const l=deHoja(x.id),ok=l.filter(g=>g.ok),pe=l.length-ok.length;
-    h+=`<button class="fila hoja" data-hoja="${esc(x.id)}"><span><b>${esc(x.nombre)}</b><span class="mut">${ok.length===1?'1 gasto':ok.length+' gastos'}</span>${pe?` <span class="rev">${pe} por revisar</span>`:''}</span><span class="imp">${din(suma(ok))}</span></button>`}
+    h+=`<div class="hoja"><button class="fila" data-hoja="${esc(x.id)}"><span><b>${esc(x.nombre)}</b><span class="mut">${nGastos(ok.length)}</span>${pe?` <span class="rev">${pe} por revisar</span>`:''}</span><span class="imp">${din(suma(ok))}</span></button><button class="quita" data-quita="${esc(x.id)}" aria-label="Borrar ${esc(x.nombre)}">Borrar</button></div>`}
   $('listaHojas').innerHTML=h;$('sinHojas').hidden=hojas.size>0}
-$('listaHojas').onclick=e=>{const b=e.target.closest('[data-hoja]');if(b)entraHoja(b.dataset.hoja)};
+const nGastos=n=>n===1?'1 gasto':n+' gastos';
+$('listaHojas').onclick=async e=>{const q=e.target.closest('[data-quita]');if(q){if(confirma(q,deHoja(q.dataset.quita).length)){await borraHoja(q.dataset.quita);pinta()}return}
+  const b=e.target.closest('[data-hoja]');if(b)entraHoja(b.dataset.hoja)};
+/* borrar una hoja se lleva sus tickets y sus fotos: pide un segundo toque */
+function confirma(b,n){if(b.dataset.seguro)return true;b.dataset.seguro=1;b.textContent=n?`¿Seguro? Borrar con ${n===1?'su ticket':`sus ${n} tickets`}`:'¿Seguro? Borrar';b.classList.add('red');setTimeout(()=>sueltaBorrar(b),5000);return false}
+const sueltaBorrar=b=>{delete b.dataset.seguro;b.textContent='Borrar';b.classList.remove('red')};
+async function borraHoja(id){const ids=deHoja(id).map(g=>g.id);
+  await tx(['gastos','fotos','hojas'],'readwrite',([a,b,c])=>{ids.forEach(i=>{a.delete(i);b.delete(i)});c.delete(id)});
+  ids.forEach(i=>gastos.delete(i));hojas.delete(id);aj.borrados=[...(aj.borrados||[]),...ids,id].slice(-3000);if(aj.hoja===id)aj.hoja=null;await guardaAj();sincPronto()}
 $('nuevaHoja').onclick=()=>abreHoja();
 function pintaHoja(){
   $('hojaNom').textContent=hojas.get(aj.hoja).nombre;
   const l=deHoja(),ok=l.filter(g=>g.ok),pe=l.filter(g=>!g.ok).sort((a,b)=>b.creado-a.creado);
-  $('total').textContent=din(suma(ok));$('cuenta').textContent=ok.length===1?'1 gasto en esta hoja':`${ok.length} gastos en esta hoja`;
+  $('total').textContent=din(suma(ok));$('cuenta').textContent=nGastos(ok.length);
   let h='';if(pe.length)h+='<p class="grupo">Por revisar</p>'+pe.map(fila).join('');
   let d='';for(const g of ok.sort((a,b)=>orden(b,a))){if(g.fecha!==d){d=g.fecha;const c=cliDe(d);
       h+=`<p class="grupo"><span>${esc(diaLargo(d))}</span><span>${din(suma(ok.filter(x=>x.fecha===d)))}</span></p><button class="dia${c.length?'':' no'}" data-dia="${d}">${c.length?esc(c.map(nomCli).join(', ')):'Añadir clientes visitados'}</button>`}h+=fila(g)}
   $('lista').innerHTML=h;$('vacio').hidden=l.length>0;
 }
-function fila(g){const p=!g.ok;
-  return `<button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="">`:'<i></i>'}<span><b>${esc(g.tipo||'Ticket nuevo')}</b>${p?`<span class="rev">${work.has(g.id)?'Leyendo el ticket…':'Toca para revisar'}</span>`:`<span class="mut">${esc([g.hora,g.localidad,g.nota].filter(Boolean).join(' · '))}</span>`}</span><span class="imp">${g.total==null?'':din(g.total)}</span></button>`}
+function fila(g){const t=work.has(g.id)?'Leyendo el ticket…':g.tipo||(g.ok?'Sin tipo':'Ticket nuevo');
+  return `<button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="">`:'<i></i>'}<b>${esc(t)}</b><span class="imp">${g.total==null?'':din(g.total)}</span></button>`}
 $('lista').onclick=e=>{const d=e.target.closest('[data-dia]');if(d)return abreDia(d.dataset.dia);const b=e.target.closest('[data-id]');if(b)abrir(b.dataset.id)};
 
 /* ================= hojas ================= */
 let hEd=null,hTocado=false;
 const nomHoja=()=>{const [y,m]=($('hMes').value||hoy().slice(0,7)).split('-').map(Number),s=new Date(y,m-1,1).toLocaleDateString('es-ES',{month:'long'});return [y,s[0].toUpperCase()+s.slice(1),$('hAmb').value,$('hPais').value.trim()].filter(Boolean).join(' ')};
 const AMBITOS=['Nacional','Internacional'];
-function abreHoja(h){hEd=h||null;hTocado=!!h;$('hojaT').textContent=h?'Editar hoja':'Nueva hoja de gastos';$('borrarHoja').hidden=!h;$('borrarHoja').textContent='Borrar';$('estH').textContent='';
+function abreHoja(h){hEd=h||null;hTocado=!!h;$('hojaT').textContent=h?'Editar hoja':'Nueva hoja de gastos';$('borrarHoja').hidden=!h;sueltaBorrar($('borrarHoja'));$('estH').textContent='';
   $('hMes').value=h?.mes||hoy().slice(0,7);$('hAmb').innerHTML=[...new Set([...AMBITOS,h?.ambito||'Nacional'])].map(a=>`<option>${esc(a)}</option>`).join('');$('hAmb').value=h?.ambito||'Nacional';$('hPais').value=h?.pais||'';$('filaPais').hidden=$('hAmb').value==='Nacional';$('hNom').value=h?.nombre||nomHoja();$('dHoja').showModal()}
 $('hMes').oninput=$('hPais').oninput=$('hAmb').oninput=()=>{const n=$('hAmb').value==='Nacional';$('filaPais').hidden=n;if(n)$('hPais').value='';if(!hTocado)$('hNom').value=nomHoja()};
 $('hNom').oninput=()=>{hTocado=true};
@@ -78,9 +86,7 @@ $('editarHoja').onclick=()=>abreHoja(hojas.get(aj.hoja));
 $('fh').onsubmit=async e=>{e.preventDefault();const nueva=!hEd,h={...(hEd||{id:nid(),creado:Date.now()}),mes:$('hMes').value||hoy().slice(0,7),ambito:$('hAmb').value,pais:$('hPais').value.trim(),nombre:$('hNom').value.trim()||nomHoja(),mod:Date.now()};
   if([...hojas.values()].some(x=>x.id!==h.id&&llano(x.nombre)===llano(h.nombre))){$('estH').textContent='Ya tienes una hoja con ese nombre. Cámbialo.';return}
   await pon('hojas',h);hojas.set(h.id,h);sincPronto();$('dHoja').close();if(nueva)entraHoja(h.id);else pinta()};
-$('borrarHoja').onclick=async()=>{const n=deHoja(hEd.id).length;
-  if(n){$('estH').textContent=`Esta hoja tiene ${n} tickets. Bórralos o pásalos a otra hoja antes.`;return}
-  await quita('hojas',hEd.id);hojas.delete(hEd.id);aj.hoja=null;await guardaAj();$('dHoja').close();if(dentro)history.back();else pinta()};
+$('borrarHoja').onclick=async()=>{if(!confirma($('borrarHoja'),deHoja(hEd.id).length))return;await borraHoja(hEd.id);$('dHoja').close();if(dentro)history.back();else pinta()};
 
 /* ================= clientes de un día (uno o varios) ================= */
 function selector(cont,get,set){
@@ -234,7 +240,7 @@ f.onsubmit=async e=>{e.preventDefault();const id=abierto,v=Object.fromEntries(['
   const no=(t,k)=>{$('estado').textContent=t;f.elements[k].focus()};if(v.total==null)return no('Falta el total.','total');if(!v.tipo)return no('Elige el tipo de gasto.','tipo');if(!v.fecha)return no('Falta la fecha.','fecha');
   try{const g={...gastos.get(id),...v,ok:true,falta:[]};await ponGasto(g);if(cTocado)await guardaDia(v.fecha,cSel);aj.hoja=v.hoja;await guardaAj();$('dFicha').close();pinta()}catch{$('estado').textContent='No se ha guardado. Inténtalo otra vez.'}};
 $('borrar').onclick=async()=>{if($('borrar').textContent==='Borrar'){$('borrar').textContent='¿Seguro? Borrar';setTimeout(()=>$('borrar').textContent='Borrar',4000);return}
-  const id=abierto;await tx(['gastos','fotos'],'readwrite',([a,b])=>{a.delete(id);b.delete(id)});gastos.delete(id);aj.borrados=[...(aj.borrados||[]),id].slice(-500);await guardaAj();sincPronto();$('dFicha').close();pinta()};
+  const id=abierto;await tx(['gastos','fotos'],'readwrite',([a,b])=>{a.delete(id);b.delete(id)});gastos.delete(id);aj.borrados=[...(aj.borrados||[]),id].slice(-3000);await guardaAj();sincPronto();$('dFicha').close();pinta()};
 $('releer').onclick=()=>leer(abierto,true);
 /* recorte a mano */
 let corte=null,cual=-1;const svg=$('puntos'),im=$('foto');
@@ -347,8 +353,8 @@ async function escribe(r,datos){const [d,n]=await sitio(r,true),w=await(await d.
 async function borraArch(r){try{const [d,n]=await sitio(r,false);await d.removeEntry(n)}catch(e){if(e.name!=='NotFoundError')throw e}}
 async function escribeEn(r,datos){if(!dirListo)return false;try{await escribe(r,datos);return true}catch(e){falla(e);return false}}
 const falla=e=>{console.error(e);dirListo=false;dirError='No puedo escribir en la carpeta. Puede que se haya movido o que falte el permiso.';pintaCarpeta()};
-let espera,cadena=Promise.resolve();
-const sincPronto=()=>{clearTimeout(espera);espera=setTimeout(()=>{sinc();pintaCarpeta()},1200)};
+let lote=null,espera,cadena=Promise.resolve();
+const sincPronto=()=>{lote=null;clearTimeout(espera);espera=setTimeout(()=>{sinc();pintaCarpeta();preparaMes()},1200)};
 const sinc=()=>cadena=cadena.then(async()=>{if(!dirListo)return;
   try{for(const g of [...gastos.values()]){const r=ruta(g),v=hecho.fotos[g.id];if(v===r)continue;const x=await trae('fotos',g.id);if(!x)continue;await escribe(r,x.orig);hecho.fotos[g.id]=r;await guardaHecho();if(v)await borraArch(v)}
     for(const [id,r] of Object.entries(hecho.fotos))if(!gastos.has(id)){await borraArch(r);delete hecho.fotos[id];await guardaHecho()}
@@ -363,8 +369,9 @@ async function importa(l){const av=[],r={tickets:0,sinFoto:0};
     try{const file=await x.abre(),firma=['f2',file.name,file.size,file.lastModified].join('|');if(hecho.listas[que]===firma&&[...clientes.values()].some(c=>!!c.pot===pot))continue;const f=await leeLista(file,pot);if(!f.length)throw new Error('vacía');await ponClientes(f,pot);hecho.listas[que]=firma;r[que]=f.length}catch(e){console.error(e);av.push(`No he podido leer la lista de ${que}.`)}}
   const ds=[];for(const x of l.filter(x=>/^gastos_\d{4}-\d{2}.*\.json$/i.test(x.nombre)))try{const d=JSON.parse(await(await x.abre()).text());if(d.app==='mis-gastos')ds.push(d)}catch(e){console.error(e);av.push(`${x.nombre} está dañado.`)}
   const vacio=!gastos.size,bor=new Set([...(aj.borrados||[]),...ds.flatMap(d=>d.borrados||[])]);
-  if(ds.length){aj.borrados=[...bor].slice(-500);if(vacio)Object.assign(aj,ds.sort((a,b)=>a.mes.localeCompare(b.mes)).at(-1).ajustes);
-    for(const [k,m] of [['hojas',hojas],['dias',dias],['clientes',clientes]])for(const v of ds.flatMap(d=>d[k]||[]))if(!m.has(v.id)||k!=='clientes'&&(v.mod||0)>(m.get(v.id).mod||0)){await pon(k,v);m.set(v.id,v)}
+  if(ds.length){aj.borrados=[...bor].slice(-3000);if(vacio)Object.assign(aj,ds.sort((a,b)=>a.mes.localeCompare(b.mes)).at(-1).ajustes);
+    const vivas=new Set(ds.flatMap(d=>d.gastos).filter(g=>!bor.has(g.id)).map(g=>g.hoja));
+    for(const [k,m] of [['hojas',hojas],['dias',dias],['clientes',clientes]])for(const v of ds.flatMap(d=>d[k]||[]))if(!(k==='hojas'&&bor.has(v.id)&&!vivas.has(v.id))&&(!m.has(v.id)||k!=='clientes'&&(v.mod||0)>(m.get(v.id).mod||0))){await pon(k,v);m.set(v.id,v)}
     const mejor=new Map;for(const {foto,...g} of ds.flatMap(d=>d.gastos))if(!bor.has(g.id)&&(g.mod||0)>(mejor.get(g.id)?.mod??-1))mejor.set(g.id,g);
     for(const g of mejor.values()){const y=gastos.get(g.id);if(y&&(y.mod||0)>=(g.mod||0))continue;
       if(y){const n={...g,mini:y.mini};await pon('gastos',n);gastos.set(g.id,n);const c=JSON.stringify(y.esq)!==JSON.stringify(g.esq)&&await trae('fotos',g.id);if(c)await ponRecorte(g.id,await lienzoDe(g.id),g.esq||TODO,true,true);continue}
@@ -394,31 +401,32 @@ async function arrancaCarpeta(){hecho={...hecho,...(await trae('ajustes','hecho'
   if(DIRECTA){const c=await trae('ajustes','carpeta');dir=c?.h||null;if(dir&&await dir.queryPermission({mode:'readwrite'}).catch(()=>'')==='granted')await leeDir()}pintaCarpeta()}
 
 /* --- guardar por mes (iPhone) --- */
-let lote=null;const LOTE=30;
-async function preparaMes(){lote=null;$('carGuarda').disabled=true;if(DIRECTA)return;const ms=mesesTodos().filter(m=>[...gastos.values()].some(g=>g.ok&&mesDe(g)===m)),antes=$('carMes').value;$('carMeses').hidden=!ms.length;if(!ms.length)return;
+const LOTE=30;
+async function preparaMes(){lote=null;$('carGuarda').disabled=true;if(DIRECTA)return;const ms=mesesTodos().filter(m=>mesPend(m)||[...gastos.values()].some(g=>g.ok&&mesDe(g)===m)),antes=$('carMes').value;$('carMeses').hidden=!ms.length;if(!ms.length)return;
   $('carMes').innerHTML=ms.map(m=>`<option value="${m}">${esc(nomMes(m))}${mesPend(m)?' (por guardar)':''}</option>`).join('');const m=ms.includes(antes)&&(mesPend(antes)||!ms.some(mesPend))?antes:ms.find(mesPend)||ms[0];$('carMes').value=m;await montaLote(m)}
 async function montaLote(m){lote=null;$('carGuarda').disabled=true;const nuevo=mesPend(m),p=nuevo?pendientes(m):[...gastos.values()].filter(g=>g.ok&&mesDe(g)===m),gs=p.slice(0,LOTE),t=firmaMes(m),a=[{filename:`gastos_${m}.json`,data:new Blob([datosMes(m)],{type:'application/json'})}],fotos={};
   for(const g of gs){const v=await trae('fotos',g.id);if(v){a.unshift({filename:nomFoto(g),data:new Blob([v.orig],{type:'image/jpeg'})});fotos[g.id]=ruta(g)}}
-  if($('carMes').value!==m)return;lote={m,a,t,fotos,resto:p.length>gs.length};const n=a.length-1;$('carGuarda').textContent=nuevo?`Guardar ${n===0?'cambios':n===1?'1 foto':n+' fotos'} en la carpeta ${m}`:`Volver a guardar ${m}`;$('carGuarda').disabled=false}
+  if($('carMes').value!==m)return;lote={m,a,t,fotos,resto:p.length>gs.length};const n=a.length-1;$('carGuarda').textContent=nuevo?`Guardar ${n===0?'cambios':n===1?'1 foto':n+' fotos'} de ${nomMes(m)}`:`Volver a guardar ${nomMes(m)}`;$('carGuarda').disabled=false}
 $('carMes').onchange=()=>montaLote($('carMes').value);
-$('carGuarda').onclick=async()=>{const l=lote;if(!l)return;try{await comparte(...l.a)}catch(e){$('estCar').textContent=e?.name==='AbortError'?'No se ha guardado.':'No se ha podido abrir el menú de guardar. Inténtalo otra vez.';return}
-  Object.assign(hecho.fotos,l.fotos);if(!l.resto)hecho.meses[l.m]=l.t;await guardaHecho();$('estCar').textContent=l.resto?'Quedan fotos de este mes. Pulsa otra vez.':'Hecho.';await preparaMes();pinta()};
+const guardaLote=async()=>{const l=lote,di=t=>{$('estCar').textContent=t;if(!$('dAj').open)avisar(t==='Hecho.'?'':t)};if(!l)return;try{await comparte(...l.a)}catch(e){di(e?.name==='AbortError'?'No se ha guardado.':'No se ha podido abrir el menú de guardar. Inténtalo otra vez.');return}
+  Object.assign(hecho.fotos,l.fotos);if(!l.resto)hecho.meses[l.m]=l.t;await guardaHecho();di(l.resto?'Quedan fotos de este mes. Pulsa Guardar otra vez.':'Hecho.');await preparaMes();pinta()};
+$('carGuarda').onclick=guardaLote;
 
 function pintaCarpeta(){const n=pendientes().length;let t='',b='';
   $('carElige').hidden=!DIRECTA;$('carElige').textContent=dir?'Cambiar de carpeta':'Elegir carpeta';$('carElige').classList.toggle('red',!dir);$('carLee').hidden=DIRECTA&&!dir;$('carLee').textContent=DIRECTA&&!dirListo?'Conectar la carpeta':'Leer la carpeta';$('carArch').hidden=DIRECTA;
   if(DIRECTA){if(!dir){t='Elige la carpeta donde se guarda todo.';b='Elegir carpeta'}else if(!dirListo){t=dirError||`Conecta la carpeta «${dir.name}» para guardar en ella.`;b='Conectar'}
     $('carEst').textContent=dirListo?`Carpeta «${dir.name}» conectada. ${n?`Guardando ${n} fotos…`:'Todo guardado.'}`:t}
   else{if(n){t=n===1?'Hay 1 foto sin guardar en tu carpeta.':`Hay ${n} fotos sin guardar en tu carpeta.`;b='Guardar'}else if(mesesTodos().some(mesPend)){t='Hay cambios sin guardar en tu carpeta.';b='Guardar'}
-    $('carEst').textContent=(t||(gastos.size?'Todo guardado en tu carpeta. ':''))+' Al pulsar Guardar, elige «Guardar en Archivos» y la carpeta del mes dentro de «Mis gastos». Si pregunta, reemplaza el archivo de datos.'}
+    $('carEst').textContent=(t||(gastos.size?'Todo guardado en tu carpeta. ':''))+' Al pulsar Guardar, elige tu atajo «Guardar gastos» y no te preguntará la carpeta. Sin el atajo, elige «Guardar en Archivos» y la carpeta «Mis gastos».'}
   $('carAviso').hidden=!b;$('carTxt').textContent=t;$('carBoton').textContent=b}
-$('carBoton').onclick=()=>{if(DIRECTA&&dir)reconecta();else if(DIRECTA)$('carElige').click();else $('abrirAjustes').click()};
+$('carBoton').onclick=()=>{if(DIRECTA&&dir)reconecta();else if(DIRECTA)$('carElige').click();else if(lote&&mesPend(lote.m))guardaLote();else $('abrirAjustes').click()};
 
 /* ================= arranque ================= */
 async function cargaTodo(){const m=async n=>new Map((await todos(n)).map(x=>[x.id,x]));[gastos,hojas,clientes,dias]=await Promise.all(['gastos','hojas','clientes','dias'].map(m));aj={...aj,...(await trae('ajustes','general')||{})};
   delete aj.clave;delete aj.uso}
 (async()=>{
   try{bd=await abreBD();await cargaTodo();history.replaceState(null,'')}catch(e){console.error(e);avisar('No se puede abrir la base de datos. Si estás en navegación privada, sal de ella y vuelve a abrir la app.');return}
-  navigator.storage?.persist?.().catch(()=>{});const inst=matchMedia('(display-mode: standalone)').matches||navigator.standalone;$('instala').hidden=!!inst||gastos.size>0;pinta();arrancaCarpeta();
+  navigator.storage?.persist?.().catch(()=>{});const inst=matchMedia('(display-mode: standalone)').matches||navigator.standalone;$('instala').hidden=!!inst||gastos.size>0;if(hojas.has(aj.hoja))entraHoja(aj.hoja);else pinta();arrancaCarpeta().then(preparaMes);
   if('serviceWorker'in navigator){try{const r=await navigator.serviceWorker.register('sw.js');const ver=()=>{if(r.waiting&&navigator.serviceWorker.controller)$('nueva').hidden=false};ver();r.addEventListener('updatefound',()=>r.installing?.addEventListener('statechange',ver));
       $('actualizar').onclick=()=>{navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload());r.waiting?.postMessage('actualiza')};document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}catch(e){console.error(e)}}
 })();
