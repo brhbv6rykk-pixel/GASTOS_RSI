@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='6';
+const APP_VERSION='1.0.06';
 /* ================= utilidades ================= */
 const $=i=>document.getElementById(i),f=$('f');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

@@ -39,7 +39,7 @@ En Android la app guarda sola en la carpeta. En iPhone hay que pulsar **Guardar*
 
 ## Cambiar la app
 
-Sube el número de `VERSION` en `sw.js` con cada cambio, y el de `LIBS` si cambia una librería. Sin eso, los móviles siguen con la versión anterior.
+La versión va como `1.0.xx` y pasa a `1.1.xx` cuando lo decida Eder. Súbela con cada cambio en `APP_VERSION` (`app.js`) y en `VERSION` (`sw.js`), y la de `LIBS` si cambia una librería. Sin eso, los móviles siguen con la versión anterior.
 
 ## Librerías incluidas
 
