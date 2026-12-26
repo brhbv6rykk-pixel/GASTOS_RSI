@@ -15,7 +15,7 @@
 <link rel="icon" href="icono-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#0b0b0b,#f4f4f4);--mut:light-dark(#666,#a3a3a3);--line:light-dark(#d4d4d4,#3a3a3a);--soft:light-dark(#f3f3f3,#1c1c1c);--red:#e4002b;--redt:light-dark(#c80025,#ff6b80);--arr:env(safe-area-inset-top,0px);--aba:env(safe-area-inset-bottom,0px)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#0b0b0b,#f4f4f4);--mut:light-dark(#666,#a3a3a3);--line:light-dark(#d4d4d4,#3a3a3a);--soft:light-dark(#f3f3f3,#1c1c1c);--red:#e4002b;--verde:light-dark(#dcebcf,#2d4027);--redt:light-dark(#c80025,#ff6b80);--arr:env(safe-area-inset-top,0px);--aba:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -33,7 +33,7 @@ select{padding-right:30px;background-image:linear-gradient(45deg,transparent 50%
 label{display:grid;gap:3px;font-size:14px;color:var(--mut);align-content:start}
 main{max-width:720px;margin:auto;padding:calc(10px + var(--arr)) 16px calc(130px + var(--aba))}
 .top{display:flex;justify-content:space-between;align-items:center;border-top:8px solid var(--ink);padding-top:8px}.top h1{font-size:20px}
-.junta button{font-size:15px;padding:8px 10px;flex:1 1 auto}#hojaNom{font-size:22px;margin-top:14px}
+.top{gap:8px}.top h1{flex:1;white-space:nowrap}.top button{font-size:15px;padding:8px 10px;white-space:nowrap}#volver{background:var(--verde)}@media(max-width:389px){.top h1{font-size:17px}.top button{font-size:14px;padding:8px}}#hojaNom{font-size:22px;margin-top:14px}
 #total{font-size:clamp(34px,10vw,56px);margin:6px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .acc{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .nota{background:var(--soft);padding:12px 14px;margin-top:14px}.nota button{margin-top:8px}
@@ -73,7 +73,7 @@ dialog::backdrop{background:#000a}
 </head>
 <body>
 <main>
-  <div class="top"><h1>Mis gastos</h1><button id="abrirAjustes">Ajustes</button></div>
+  <div class="top"><h1>Mis gastos</h1><button id="volver" hidden>Hojas de gastos</button><button id="abrirAjustes">Ajustes</button></div>
   <div id="instala" class="nota" hidden><b>Instálala antes de empezar.</b><br>iPhone: en Safari, Compartir y «Añadir a pantalla de inicio». Android: en Chrome, menú ⋮ e «Instalar aplicación». Después, ábrela siempre desde el icono.</div>
   <div id="nueva" class="nota" hidden>Hay una versión nueva de la app.<br><button id="actualizar">Actualizar</button></div>
   <div id="carAviso" class="nota" hidden><span id="carTxt"></span><br><button id="carBoton"></button></div>
@@ -86,7 +86,7 @@ dialog::backdrop{background:#000a}
   <h2 id="hojaNom"></h2>
   <p id="total" class="big">0,00 €</p>
   <p id="cuenta" class="mut"></p>
-  <div class="acc junta"><button id="volver">Hojas de gastos</button><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar</button></div>
+  <div class="acc"><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar hoja</button></div>
   <div id="lista"></div>
   <div id="vacio" class="vacio" hidden><h2>Haz la foto al primer ticket</h2><p class="mut">Que se vea entero, recto y con buena luz. Queda guardado en el móvil en cuanto haces la foto.</p></div>
   </section>

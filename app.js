@@ -43,7 +43,7 @@ $('volver').onclick=()=>history.back();
 addEventListener('popstate',()=>{dentro=!!history.state?.hoja&&hojas.has(aj.hoja);avisar('');pinta();scrollTo(0,0)});
 function pinta(){
   if(!hojas.has(aj.hoja))dentro=false;
-  $('vHojas').hidden=$('barraHojas').hidden=dentro;$('vHoja').hidden=$('barraHoja').hidden=!dentro;
+  $('vHojas').hidden=$('barraHojas').hidden=dentro;$('vHoja').hidden=$('barraHoja').hidden=$('volver').hidden=!dentro;
   if(dentro)pintaHoja();else pintaHojas();pintaCarpeta()}
 const ordenHojas=()=>[...hojas.values()].sort((a,b)=>b.mes.localeCompare(a.mes)||b.creado-a.creado);
 function pintaHojas(){let h='',y='';
