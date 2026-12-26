@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='3';
+const APP_VERSION='4';
 /* ================= utilidades ================= */
 const $=i=>document.getElementById(i),f=$('f');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -25,7 +25,7 @@ const pon=(n,v)=>tx([n],'readwrite',([s])=>s.put(v)),trae=(n,id)=>tx([n],'readon
 
 /* ================= estado ================= */
 const TIPOS0=['Desayuno','Comida','Cena','Gasolina','Peajes','Parking','Hotel','Varios'];
-let gastos=new Map,hojas=new Map,clientes=new Map,dias=new Map,aj={id:'general',tipos:TIPOS0,nombre:'',empresa:'',hoja:null,clave:'',uso:{mes:'',n:0},borrados:[]};
+let gastos=new Map,hojas=new Map,clientes=new Map,dias=new Map,aj={id:'general',tipos:TIPOS0,nombre:'',empresa:'',hoja:null,claveOcr:'',borrados:[]};
 const work=new Set;let abierto=null,tocados=new Set;
 const guardaAj=()=>pon('ajustes',aj);
 /* todo cambio de un gasto pasa por aquí: lleva la hora del cambio y avisa a la carpeta */
@@ -36,52 +36,67 @@ const nomCli=id=>{const c=clientes.get(id)||cliViejos.get(id);return c?[c.codigo
 const cliViejos=new Map;
 const cliDe=fe=>dias.get(fe)?.clientes||[];
 
+/* dos pantallas: la lista de hojas y, dentro de cada una, sus tickets */
+let dentro=false;
+function entraHoja(id){aj.hoja=id;guardaAj();if(!dentro){dentro=true;history.pushState({hoja:1},'')}pinta();scrollTo(0,0)}
+$('volver').onclick=()=>history.back();
+addEventListener('popstate',()=>{dentro=!!history.state?.hoja&&hojas.has(aj.hoja);avisar('');pinta();scrollTo(0,0)});
 function pinta(){
-  const hs=[...hojas.values()].sort((a,b)=>b.mes.localeCompare(a.mes)||b.creado-a.creado);
-  $('hoja').innerHTML=hs.map(h=>`<option value="${esc(h.id)}">${esc(h.nombre)}</option>`).join('')+'<option value="+">+ Nueva hoja de gastos…</option>';$('hoja').value=aj.hoja;
+  if(!hojas.has(aj.hoja))dentro=false;
+  $('vHojas').hidden=$('barraHojas').hidden=dentro;$('vHoja').hidden=$('barraHoja').hidden=!dentro;
+  if(dentro)pintaHoja();else pintaHojas();pintaCarpeta()}
+const ordenHojas=()=>[...hojas.values()].sort((a,b)=>b.mes.localeCompare(a.mes)||b.creado-a.creado);
+function pintaHojas(){let h='',y='';
+  for(const x of ordenHojas()){if(x.mes.slice(0,4)!==y){y=x.mes.slice(0,4);h+=`<p class="grupo">${y}</p>`}
+    const l=deHoja(x.id),ok=l.filter(g=>g.ok),pe=l.length-ok.length;
+    h+=`<button class="fila hoja" data-hoja="${esc(x.id)}"><span><b>${esc(x.nombre)}</b><span class="mut">${ok.length===1?'1 gasto':ok.length+' gastos'}</span>${pe?` <span class="rev">${pe} por revisar</span>`:''}</span><span class="imp">${din(suma(ok))}</span></button>`}
+  $('listaHojas').innerHTML=h;$('sinHojas').hidden=hojas.size>0}
+$('listaHojas').onclick=e=>{const b=e.target.closest('[data-hoja]');if(b)entraHoja(b.dataset.hoja)};
+$('nuevaHoja').onclick=()=>abreHoja();
+function pintaHoja(){
+  $('hojaNom').textContent=hojas.get(aj.hoja).nombre;
   const l=deHoja(),ok=l.filter(g=>g.ok),pe=l.filter(g=>!g.ok).sort((a,b)=>b.creado-a.creado);
   $('total').textContent=din(suma(ok));$('cuenta').textContent=ok.length===1?'1 gasto en esta hoja':`${ok.length} gastos en esta hoja`;
   let h='';if(pe.length)h+='<p class="grupo">Por revisar</p>'+pe.map(fila).join('');
   let d='';for(const g of ok.sort((a,b)=>orden(b,a))){if(g.fecha!==d){d=g.fecha;const c=cliDe(d);
       h+=`<p class="grupo"><span>${esc(diaLargo(d))}</span><span>${din(suma(ok.filter(x=>x.fecha===d)))}</span></p><button class="dia${c.length?'':' no'}" data-dia="${d}">${c.length?esc(c.map(nomCli).join(', ')):'Añadir clientes visitados'}</button>`}h+=fila(g)}
   $('lista').innerHTML=h;$('vacio').hidden=l.length>0;
-  pintaCarpeta();
 }
 function fila(g){const p=!g.ok;
   return `<button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="">`:'<i></i>'}<span><b>${esc(g.tipo||'Ticket nuevo')}</b>${p?`<span class="rev">${work.has(g.id)?'Leyendo el ticket…':'Toca para revisar'}</span>`:`<span class="mut">${esc([g.hora,g.localidad,g.nota].filter(Boolean).join(' · '))}</span>`}</span><span class="imp">${g.total==null?'':din(g.total)}</span></button>`}
 $('lista').onclick=e=>{const d=e.target.closest('[data-dia]');if(d)return abreDia(d.dataset.dia);const b=e.target.closest('[data-id]');if(b)abrir(b.dataset.id)};
-$('hoja').onchange=()=>{const v=$('hoja').value;if(v==='+'){$('hoja').value=aj.hoja;abreHoja();return}aj.hoja=v;guardaAj();pinta()};
 
 /* ================= hojas ================= */
 let hEd=null,hTocado=false;
-const nomHoja=()=>{const [y,m]=($('hMes').value||hoy().slice(0,7)).split('-').map(Number),s=new Date(y,m-1,1).toLocaleDateString('es-ES',{month:'long'});return `${s[0].toUpperCase()+s.slice(1)} ${y} ${$('hPais').value.trim()?$('hAmb').value+' '+$('hPais').value.trim():$('hAmb').value}`};
+const nomHoja=()=>{const [y,m]=($('hMes').value||hoy().slice(0,7)).split('-').map(Number),s=new Date(y,m-1,1).toLocaleDateString('es-ES',{month:'long'});return [y,s[0].toUpperCase()+s.slice(1),$('hAmb').value,$('hPais').value.trim()].filter(Boolean).join(' ')};
+const AMBITOS=['Nacional','Internacional'];
 function abreHoja(h){hEd=h||null;hTocado=!!h;$('hojaT').textContent=h?'Editar hoja':'Nueva hoja de gastos';$('borrarHoja').hidden=!h;$('borrarHoja').textContent='Borrar';$('estH').textContent='';
-  $('hMes').value=h?.mes||hoy().slice(0,7);$('hAmb').value=h?.ambito||'Nacional';$('hPais').value=h?.pais||'';$('filaPais').hidden=$('hAmb').value==='Nacional';$('hNom').value=h?.nombre||nomHoja();$('dHoja').showModal()}
+  $('hMes').value=h?.mes||hoy().slice(0,7);$('hAmb').innerHTML=[...new Set([...AMBITOS,h?.ambito||'Nacional'])].map(a=>`<option>${esc(a)}</option>`).join('');$('hAmb').value=h?.ambito||'Nacional';$('hPais').value=h?.pais||'';$('filaPais').hidden=$('hAmb').value==='Nacional';$('hNom').value=h?.nombre||nomHoja();$('dHoja').showModal()}
 $('hMes').oninput=$('hPais').oninput=$('hAmb').oninput=()=>{const n=$('hAmb').value==='Nacional';$('filaPais').hidden=n;if(n)$('hPais').value='';if(!hTocado)$('hNom').value=nomHoja()};
 $('hNom').oninput=()=>{hTocado=true};
 $('editarHoja').onclick=()=>abreHoja(hojas.get(aj.hoja));
-$('fh').onsubmit=async e=>{e.preventDefault();const h={...(hEd||{id:nid(),creado:Date.now()}),mes:$('hMes').value||hoy().slice(0,7),ambito:$('hAmb').value,pais:$('hPais').value.trim(),nombre:$('hNom').value.trim()||nomHoja(),mod:Date.now()};
-  await pon('hojas',h);hojas.set(h.id,h);aj.hoja=h.id;await guardaAj();sincPronto();$('dHoja').close();pinta()};
+$('fh').onsubmit=async e=>{e.preventDefault();const nueva=!hEd,h={...(hEd||{id:nid(),creado:Date.now()}),mes:$('hMes').value||hoy().slice(0,7),ambito:$('hAmb').value,pais:$('hPais').value.trim(),nombre:$('hNom').value.trim()||nomHoja(),mod:Date.now()};
+  if([...hojas.values()].some(x=>x.id!==h.id&&llano(x.nombre)===llano(h.nombre))){$('estH').textContent='Ya tienes una hoja con ese nombre. Cámbialo.';return}
+  await pon('hojas',h);hojas.set(h.id,h);sincPronto();$('dHoja').close();if(nueva)entraHoja(h.id);else pinta()};
 $('borrarHoja').onclick=async()=>{const n=deHoja(hEd.id).length;
   if(n){$('estH').textContent=`Esta hoja tiene ${n} tickets. Bórralos o pásalos a otra hoja antes.`;return}
-  if(hojas.size===1){$('estH').textContent='Es la única hoja. Crea otra antes de borrarla.';return}
-  await quita('hojas',hEd.id);hojas.delete(hEd.id);if(aj.hoja===hEd.id)aj.hoja=[...hojas.keys()].pop();await guardaAj();$('dHoja').close();pinta()};
+  await quita('hojas',hEd.id);hojas.delete(hEd.id);aj.hoja=null;await guardaAj();$('dHoja').close();if(dentro)history.back();else pinta()};
 
-/* ================= clientes de un día (hasta 3) ================= */
+/* ================= clientes de un día (uno o varios) ================= */
 function selector(cont,get,set){
-  cont.innerHTML=`<h3 style="margin:0">Clientes visitados</h3><p class="mut" data-t></p><div data-s></div><div data-b><input type="search" placeholder="Buscar cliente o código" aria-label="Buscar cliente" style="margin-top:10px"><div class="res" hidden></div></div>`;
+  cont.innerHTML=`<h3 style="margin:0">Clientes visitados</h3><p class="mut" data-t></p><div data-s></div><div data-b><input type="search" placeholder="Buscar nombre o referencia" aria-label="Buscar cliente" style="margin-top:10px"><div class="res" hidden></div></div>`;
   const q=cont.querySelector('input'),res=cont.querySelector('.res');
-  const p=()=>{const c=get();cont.querySelector('[data-s]').innerHTML=c.map((id,i)=>`<div class="chip"><span>${esc(nomCli(id))}</span><button type="button" data-x="${i}" aria-label="Quitar ${esc(nomCli(id))}">×</button></div>`).join('');cont.querySelector('[data-b]').hidden=c.length>=3||!clientes.size;res.hidden=true;q.value=''};
+  const p=()=>{const c=get();cont.querySelector('[data-s]').innerHTML=c.map((id,i)=>`<div class="chip"><span>${esc(nomCli(id))}</span><button type="button" data-x="${i}" aria-label="Quitar ${esc(nomCli(id))}">×</button></div>`).join('');cont.querySelector('[data-b]').hidden=!clientes.size;res.hidden=true;q.value=''};
   const busca=()=>{const t=llano(q.value).split(/\s+/).filter(Boolean),c=get(),usos={};dias.forEach(d=>d.clientes.forEach(i=>usos[i]=(usos[i]||0)+1));
-    const l=[...clientes.values()].filter(x=>!c.includes(x.id)&&t.every(w=>llano(x.codigo+' '+x.nombre).includes(w))).sort((a,b)=>(usos[b.id]||0)-(usos[a.id]||0)||a.nombre.localeCompare(b.nombre,'es'));
-    res.innerHTML=l.slice(0,40).map(x=>`<button type="button" data-c="${esc(x.id)}">${esc(nomCli(x.id))}</button>`).join('')||'<p class="mut" style="padding:12px">Ningún cliente coincide.</p>';res.hidden=false};
+    const l=[...clientes.values()].filter(x=>!c.includes(x.id)&&t.every(w=>llano([x.codigo,x.nombre,x.otro].join(' ')).includes(w))).sort((a,b)=>(usos[b.id]||0)-(usos[a.id]||0)||a.nombre.localeCompare(b.nombre,'es'));
+    res.innerHTML=l.slice(0,40).map(x=>`<button type="button" data-c="${esc(x.id)}">${esc(nomCli(x.id))}${x.otro?`<span class="mut otro">${esc(x.otro)}</span>`:''}</button>`).join('')||'<p class="mut" style="padding:12px">Ningún cliente coincide.</p>';res.hidden=false};
   q.oninput=q.onfocus=busca;q.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
-  cont.onclick=e=>{const x=e.target.closest('[data-x]'),c=e.target.closest('[data-c]');if(x)set(get().filter((_,i)=>i!=x.dataset.x));else if(c)set([...get(),c.dataset.c].slice(0,3));else return;p()};
+  cont.onclick=e=>{const x=e.target.closest('[data-x]'),c=e.target.closest('[data-c]');if(x)set(get().filter((_,i)=>i!=x.dataset.x));else if(c)set([...get(),c.dataset.c]);else return;p()};
   return t=>{cont.querySelector('[data-t]').textContent=clientes.size?t:'Aún no hay clientes. Se leen de los Excel de tu carpeta (Ajustes).';p()};
 }
 let cSel=[],dSel=[],dFe='',cTocado=false;
 const verF=selector($('cliF'),()=>cSel,v=>{cSel=v;cTocado=true}),verD=selector($('cliD'),()=>dSel,v=>{dSel=v});
-const txtDia=fe=>fe?`Opcional, hasta 3. Valen para todos los tickets del ${fechaES(fe)}.`:'Opcional, hasta 3.';
+const txtDia=fe=>fe?`Opcional, uno o varios. Valen para todos los tickets del ${fechaES(fe)}.`:'Opcional, uno o varios.';
 const guardaDia=async(fe,c)=>{const v={id:fe,clientes:c,mod:Date.now()};await pon('dias',v);dias.set(fe,v);sincPronto()};
 function abreDia(fe){dFe=fe;dSel=[...cliDe(fe)];$('diaT').textContent=fechaES(fe);verD(txtDia(fe));$('dDia').showModal()}
 $('guardarDia').onclick=async()=>{await guardaDia(dFe,dSel);$('dDia').close();pinta()};
@@ -113,27 +128,21 @@ function luz(o,w,h){
   for(let y=0,n=0;y<h;y++){const gy=Math.min(gh-1,Math.max(0,(y+.5)/B-.5)),Y=gy|0,Y1=Math.min(gh-1,Y+1),fy=gy-Y;for(let x=0;x<w;x++,n+=4){const gx=Math.min(gw-1,Math.max(0,(x+.5)/B-.5)),X=gx|0,X1=Math.min(gw-1,X+1),fx=gx-X;
     const bg=(m[Y*gw+X]*(1-fx)+m[Y*gw+X1]*fx)*(1-fy)+(m[Y1*gw+X]*(1-fx)+m[Y1*gw+X1]*fx)*fy,k=Math.min(3.2,Math.max(1,248/Math.max(bg,1)));for(let c=0;c<3;c++){const v=Math.min(1,o[n+c]*k/255);o[n+c]=255*Math.min(1,Math.max(0,(v-.12)/.82))}}}}
 
-/* ================= lectura en línea (Google Cloud Vision, servidores de la UE) ================= */
-const OCR_URL='https://eu-vision.googleapis.com/v1/images:annotate',TOPE_OCR=950; /* gratis hasta 1.000 al mes */
-const usoMes=()=>aj.uso?.mes===hoy().slice(0,7)?aj.uso.n:0;
-async function vision(lienzo,clave){
-  const b=new Uint8Array(await buf(lienzo,.88));let t='';for(let i=0;i<b.length;i+=32768)t+=String.fromCharCode.apply(null,b.subarray(i,i+32768));
-  const x=await fetch(OCR_URL,{method:'POST',referrerPolicy:'strict-origin-when-cross-origin',headers:{'Content-Type':'application/json','X-Goog-Api-Key':clave},signal:AbortSignal.timeout(30000),
-    body:JSON.stringify({requests:[{image:{content:btoa(t)},features:[{type:'DOCUMENT_TEXT_DETECTION'}]}]})});
-  const o=await x.json().catch(()=>({})),er=o.error||o.responses?.[0]?.error;if(!x.ok||er)throw Object.assign(new Error(er?.message||'ocr'),{ocr:er?.code||x.status,motivo:(er?.details||[]).map(d=>d.reason).find(Boolean)||''});
-  aj.uso={mes:hoy().slice(0,7),n:usoMes()+1};await guardaAj();return o.responses[0]}
-const errorOcr=e=>e.name==='TimeoutError'?'tarda demasiado':!e.ocr?'no hay conexión':e.motivo==='API_KEY_INVALID'||e.ocr===401?'la clave no es válida':e.motivo==='BILLING_DISABLED'?'falta activar la facturación en Google':e.motivo==='SERVICE_DISABLED'?'falta activar Cloud Vision API en Google':/REFERRER/.test(e.motivo)?'la clave no permite esta dirección web':e.ocr===429?'se ha llegado al límite de uso':'Google ha rechazado la petición ('+e.ocr+')';
-/* Google separa las columnas del ticket: aquí se rehacen las líneas por su posición */
-function lineasDe(resp,k){
-  const W=[];for(const p of resp.fullTextAnnotation?.pages||[])for(const b of p.blocks||[])for(const q of b.paragraphs||[])for(const w of q.words||[]){
-    const v=(w.boundingBox?.vertices||[]).map(a=>[(a.x||0)*k,(a.y||0)*k]);if(v.length===4)W.push({text:(w.symbols||[]).map(x=>x.text).join(''),confidence:(w.confidence??.9)*100,v})}
-  if(!W.length)return{texto:'',lineas:[]};
-  const an=W.filter(w=>w.text.length>2).map(w=>Math.atan2(w.v[1][1]-w.v[0][1],w.v[1][0]-w.v[0][0])).sort((a,b)=>a-b),a=an[an.length>>1]||0,co=Math.cos(a),si=Math.sin(a);
-  for(const w of W){const U=w.v.map(([x,y])=>x*co+y*si),V=w.v.map(([x,y])=>-x*si+y*co),X=w.v.map(p=>p[0]),Y=w.v.map(p=>p[1]);w.u0=Math.min(...U);w.u1=Math.max(...U);w.c=(Math.min(...V)+Math.max(...V))/2;w.h=Math.max(...V)-Math.min(...V);w.bbox={x0:Math.min(...X),y0:Math.min(...Y),x1:Math.max(...X),y1:Math.max(...Y)}}
-  const L=[];for(const w of W.sort((p,q)=>p.c-q.c)){const l=L.filter(l=>Math.abs(l.c-w.c)<Math.min(l.h,w.h)*.55).sort((p,q)=>Math.abs(p.c-w.c)-Math.abs(q.c-w.c))[0];if(l){l.w.push(w);l.c=l.w.reduce((n,x)=>n+x.c,0)/l.w.length}else L.push({c:w.c,h:w.h,w:[w]})}
-  const lineas=L.sort((p,q)=>p.c-q.c).map(l=>{const w=l.w.sort((p,q)=>p.u0-q.u0),x0=Math.min(...w.map(p=>p.bbox.x0)),x1=Math.max(...w.map(p=>p.bbox.x1)),y0=Math.min(...w.map(p=>p.bbox.y0)),y1=Math.max(...w.map(p=>p.bbox.y1));
-    return{words:w,confidence:90,bbox:{x0,y0,x1,y1},baseline:{x0,y0:y1,x1,y1:y1+Math.tan(a)*(x1-x0)},text:w.map((p,i)=>(i&&p.u0-w[i-1].u1>l.h*.18?' ':'')+p.text).join('')}});
-  return{texto:lineas.map(l=>l.text).join('\n'),lineas}}
+/* ================= lectura en línea (OCR.space, motor 2: servidores en la UE) ================= */
+const OCR_URL='https://api.ocr.space/parse/image',OCR_MAX=1e6; /* el plan gratuito admite fotos de hasta 1 MB */
+async function fotoOcr(lienzo){for(let c=lienzo,q=.85;;q-=.1){const b=await aJpg(c,q);if(b.size<=OCR_MAX)return{b,k:lienzo.width/c.width};
+  if(q<.6){const n=document.createElement('canvas');n.width=Math.round(c.width*.8);n.height=Math.round(c.height*.8);n.getContext('2d').drawImage(c,0,0,n.width,n.height);c=n;q=.95}}}
+async function ocrSpace(lienzo,clave){
+  const {b,k}=await fotoOcr(lienzo),d=new FormData;for(const [n,v] of Object.entries({apikey:clave,language:'spa',OCREngine:'2',isOverlayRequired:'true',isTable:'true'}))d.append(n,v);d.append('file',b,'ticket.jpg');
+  const x=await fetch(OCR_URL,{method:'POST',body:d,referrerPolicy:'no-referrer',signal:AbortSignal.timeout(45000)}),t=await x.text();let o={};try{o=JSON.parse(t)}catch{}
+  if(!x.ok||o.IsErroredOnProcessing||!o.ParsedResults?.length)throw Object.assign(new Error('ocr'),{ocr:x.status,motivo:[o.error,o.ErrorMessage,o.ErrorDetails,Object.keys(o).length?'':t].flat().filter(Boolean).join(' ').slice(0,200)});
+  return{...o.ParsedResults[0],k}}
+const errorOcr=e=>e.name==='TimeoutError'?'tarda demasiado':!e.ocr?'no hay conexión':/not valid|invalid|E555/i.test(e.motivo)?'la clave no es válida':e.ocr===429||/maximum|limit|exceed/i.test(e.motivo)?'se ha llegado al límite de uso':'OCR.space no ha podido leerlo ('+e.ocr+')';
+/* pasa la respuesta al formato que usa el recorte; k convierte sus píxeles a los de la foto en pantalla */
+function lineasDe(o,k){
+  const lineas=(o.TextOverlay?.Lines||[]).map(l=>{const words=l.Words.map(w=>({text:w.WordText,confidence:90,bbox:{x0:w.Left*k,y0:w.Top*k,x1:(w.Left+w.Width)*k,y1:(w.Top+w.Height)*k}})),a=words[0]?.bbox,z=words.at(-1)?.bbox;
+    return a&&{words,confidence:90,bbox:{x0:Math.min(...words.map(w=>w.bbox.x0)),y0:Math.min(...words.map(w=>w.bbox.y0)),x1:Math.max(...words.map(w=>w.bbox.x1)),y1:Math.max(...words.map(w=>w.bbox.y1))},baseline:{x0:a.x0,y0:(a.y0+a.y1)/2,x1:z.x1,y1:(z.y0+z.y1)/2}}}).filter(Boolean);
+  return{texto:(o.ParsedText||'').replace(/\t+/g,' '),lineas}}
 /* ================= lectura sin internet (de reserva) ================= */
 let ocr;const lector=()=>ocr||(ocr=(async()=>{await lib('tesseract.min.js');const b=new URL('./',location.href).href;
   return Tesseract.createWorker('spa',1,{workerPath:b+'worker.min.js',corePath:b+'tesseract-core-simd-lstm.wasm.js',langPath:b.replace(/\/$/,''),gzip:true,cacheMethod:'none',workerBlobURL:false})})().catch(e=>{ocr=null;throw e}));
@@ -188,7 +197,7 @@ let cola=Promise.resolve();
 const leer=(id,forzar)=>{if(work.has(id))return;work.add(id);if(abierto===id){$('estado').textContent='Leyendo el ticket…';$('releer').disabled=$('recortar').disabled=true}pinta();return cola=cola.then(()=>leerYa(id,forzar))};
 async function leerYa(id,forzar){let msg;
   try{const c=await lienzoDe(id),claro=enderezar(c,TODO,true);let R,por='';
-    if(aj.clave&&usoMes()>=TOPE_OCR)por='has llegado a '+TOPE_OCR+' lecturas este mes';else if(aj.clave)try{R=lineasDe(await vision(c,aj.clave),claro.width/c.width)}catch(e){console.error(e);por=errorOcr(e)}
+    if(aj.claveOcr)try{const o=await ocrSpace(c,aj.claveOcr);R=lineasDe(o,o.k*claro.width/c.width)}catch(e){console.error(e);por=errorOcr(e)}
     const enLinea=!!R;R??=await lee(claro);const {texto,lineas}=R;let d=extrae(texto);
     const g0=gastos.get(id);if(!g0)return;const q=forzar&&g0.esq?g0.esq:encuadre(claro,lineas),n=await ponRecorte(id,c,q);
     if(!enLinea&&(!d.total||!d.fecha||!d.localidad||!d.hora||forzar)){const e=extrae((await lee(n)).texto);d={...e,...d}}
@@ -257,12 +266,12 @@ const cliX=id=>clientes.get(id)||cliViejos.get(id)||{codigo:'',nombre:id};
 async function excel(){await lib('exceljs.min.js');const l=elegidos(),h=hojas.get(aj.hoja),wb=new ExcelJS.Workbook,num2='#,##0.00';
   const hoja=(nom,C)=>{const ws=wb.addWorksheet(nom,{views:[{state:'frozen',ySplit:4}],pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});C.forEach(([,w],i)=>ws.getColumn(i+1).width=w);ws.getCell('A1').value=h.nombre;ws.getCell('A1').font={bold:true,size:16};ws.getCell('A2').value=quien();
     C.forEach(([t],i)=>{const c=ws.getRow(4).getCell(i+1);c.value=t;c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF111111'}}});return ws};
-  const fe=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,d))},ctres=d=>{const c=cliDe(d).map(cliX);return[0,1,2].flatMap(i=>[c[i]?.codigo||'',(c[i]?.nombre||'')+(c[i]?.pot?' (potencial)':'')])},CC=[1,2,3].flatMap(i=>[['Código '+i,12],['Cliente '+i,26]]);
+  const fe=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,d))},NC=Math.max(1,...l.map(g=>cliDe(g.fecha).length)),cols=d=>{const c=cliDe(d).map(cliX);return[...Array(NC).keys()].flatMap(i=>[c[i]?.codigo||'',(c[i]?.nombre||'')+(c[i]?.pot?' (potencial)':'')])},CC=[...Array(NC).keys()].flatMap(i=>[['Referencia '+(i+1),14],['Cliente '+(i+1),26]]);
   const ws=hoja('Gastos',[['Nº',5],['Fecha',12],['Hora',8],['Tipo de gasto',16],['Localidad o país',22],['Total €',12],...CC,['Nota',30]]),u=4+l.length;
-  l.forEach((g,i)=>{const r=ws.getRow(5+i);r.values=[g.n,fe(g.fecha),g.hora||'',g.tipo,g.localidad||'',g.total,...ctres(g.fecha),g.nota||''];r.getCell(2).numFmt='dd/mm/yyyy';r.getCell(6).numFmt=num2;r.eachCell({includeEmpty:true},c=>c.border={bottom:{style:'hair',color:{argb:'FFBBBBBB'}}})});
-  const t=ws.getRow(u+1);t.getCell(4).value='Total';t.getCell(6).value={formula:`SUM(F5:F${u})`,result:suma(l)};t.getCell(6).numFmt=num2;t.font={bold:true};ws.autoFilter={from:{row:4,column:1},to:{row:u,column:13}};
+  l.forEach((g,i)=>{const r=ws.getRow(5+i);r.values=[g.n,fe(g.fecha),g.hora||'',g.tipo,g.localidad||'',g.total,...cols(g.fecha),g.nota||''];r.getCell(2).numFmt='dd/mm/yyyy';r.getCell(6).numFmt=num2;r.eachCell({includeEmpty:true},c=>c.border={bottom:{style:'hair',color:{argb:'FFBBBBBB'}}})});
+  const t=ws.getRow(u+1);t.getCell(4).value='Total';t.getCell(6).value={formula:`SUM(F5:F${u})`,result:suma(l)};t.getCell(6).numFmt=num2;t.font={bold:true};ws.autoFilter={from:{row:4,column:1},to:{row:u,column:7+2*NC}};
   const D=[...new Set(l.map(g=>g.fecha))],w2=hoja('Por día',[['Fecha',12],['Tickets',10],['Total €',12],...CC]);
-  D.forEach((d,i)=>{const x=l.filter(g=>g.fecha===d),r=w2.getRow(5+i);r.values=[fe(d),null,null,...ctres(d)];r.getCell(1).numFmt='dd/mm/yyyy';r.getCell(2).value={formula:`COUNTIF(Gastos!B$5:B$${u},A${5+i})`,result:x.length};r.getCell(3).value={formula:`SUMIF(Gastos!B$5:B$${u},A${5+i},Gastos!F$5:F$${u})`,result:suma(x)};r.getCell(3).numFmt=num2});
+  D.forEach((d,i)=>{const x=l.filter(g=>g.fecha===d),r=w2.getRow(5+i);r.values=[fe(d),null,null,...cols(d)];r.getCell(1).numFmt='dd/mm/yyyy';r.getCell(2).value={formula:`COUNTIF(Gastos!B$5:B$${u},A${5+i})`,result:x.length};r.getCell(3).value={formula:`SUMIF(Gastos!B$5:B$${u},A${5+i},Gastos!F$5:F$${u})`,result:suma(x)};r.getCell(3).numFmt=num2});
   const T=[...new Set(l.map(g=>g.tipo))],w3=hoja('Por tipo',[['Tipo de gasto',20],['Tickets',10],['Total €',12]]);
   T.forEach((k,i)=>{const x=l.filter(g=>g.tipo===k),r=w3.getRow(5+i);r.getCell(1).value=k;r.getCell(2).value={formula:`COUNTIF(Gastos!D$5:D$${u},A${5+i})`,result:x.length};r.getCell(3).value={formula:`SUMIF(Gastos!D$5:D$${u},A${5+i},Gastos!F$5:F$${u})`,result:suma(x)};r.getCell(3).numFmt=num2});
   return{filename:limpio(h.nombre)+'.xlsx',data:new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}}
@@ -286,25 +295,28 @@ async function pdf(){await lib('jspdf.umd.min.js');const l=elegidos(),h=hojas.ge
 
 /* ================= ajustes ================= */
 function pintaAj(){const p=[...clientes.values()].filter(c=>c.pot).length,n=clientes.size-p;$('cliEst').textContent=clientes.size?`${n} clientes y ${p} potenciales.`:'Todavía no hay ninguno.';
-  $('ocrEst').textContent=aj.clave?`Lectura en línea activada. Este mes: ${usoMes()} de ${TOPE_OCR} lecturas. Sin conexión lee el propio móvil.`:'Ahora lee el propio móvil, sin conexión. Con una clave de Google lee mejor.';$('quitaClave').hidden=!aj.clave}
+  $('ocrEst').textContent=aj.claveOcr?'Lectura en línea activada con OCR.space. Sin conexión lee el propio móvil.':'Ahora lee el propio móvil, sin conexión. Con una clave gratuita de OCR.space lee mejor.';$('quitaClave').hidden=!aj.claveOcr}
 $('abrirAjustes').onclick=()=>{pintaAj();pintaCarpeta();$('aTipos').value=aj.tipos.join('\n');$('aNom').value=aj.nombre;$('aEmp').value=aj.empresa;$('cClave').value='';$('estCli').textContent=$('estOcr').textContent=$('estCar').textContent='';$('dAj').showModal();preparaMes();
   navigator.storage?.estimate?.().then(e=>$('espacio').textContent=`Versión ${APP_VERSION}. Ocupa ${Math.round(e.usage/1048576)} MB en el móvil.`)};
 $('fOcr').onsubmit=async e=>{e.preventDefault();const k=$('cClave').value.trim();if(!k)return;$('estOcr').textContent='Probando la clave…';const c=document.createElement('canvas');c.width=200;c.height=60;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,200,60);g.fillStyle='#000';g.font='30px sans-serif';g.fillText('TOTAL',20,40);
-  try{await vision(c,k);aj.clave=k;await guardaAj();$('cClave').value='';$('estOcr').textContent='Funciona. Los próximos tickets se leen en línea.'}catch(er){console.error(er);$('estOcr').textContent='No se ha guardado: '+errorOcr(er)+'.'}pintaAj()};
-$('quitaClave').onclick=async()=>{aj.clave='';await guardaAj();$('estOcr').textContent='Clave borrada de este móvil.';pintaAj()};
+  try{await ocrSpace(c,k);aj.claveOcr=k;await guardaAj();$('cClave').value='';$('estOcr').textContent='Funciona. Los próximos tickets se leen en línea.'}catch(er){console.error(er);$('estOcr').textContent='No se ha guardado: '+errorOcr(er)+'.'}pintaAj()};
+$('quitaClave').onclick=async()=>{aj.claveOcr='';await guardaAj();$('estOcr').textContent='Clave borrada de este móvil.';pintaAj()};
 $('aNom').onchange=$('aEmp').onchange=()=>{aj.nombre=$('aNom').value.trim();aj.empresa=$('aEmp').value.trim();guardaAj()};
 $('aTipos').onchange=()=>{const t=[...new Set($('aTipos').value.split('\n').map(s=>s.trim()).filter(Boolean))];if(t.length){aj.tipos=t;guardaAj()}};
 $('fc').onsubmit=async e=>{e.preventDefault();const nombre=$('cNom').value.trim(),codigo=$('cCod').value.trim();if(!nombre){$('estCli').textContent='Falta el nombre del cliente.';return}const c={id:codigo||'n:'+llano(nombre),codigo,nombre};await pon('clientes',c);clientes.set(c.id,c);$('cNom').value=$('cCod').value='';$('estCli').textContent='Cliente añadido solo en este móvil. Ponlo también en tu Excel.';pintaAj()};
-/* lee una lista de clientes (.xlsx o .csv): columna de código y columna de nombre */
+/* lee una lista de clientes (.xlsx o .csv). Formatos de Navision:
+   clientes: «Código de cliente», «Nombre de búsqueda», «Nombre Comercial»…; potenciales: «Cliente Potencial» (la referencia), «Nombre», «Razón Social»… */
+const textoCelda=c=>{try{return c.text??''}catch{return''}};
 async function leeLista(file,pot){let filas=[];
-  if(/\.xlsx$/i.test(file.name)){await lib('exceljs.min.js');const wb=new ExcelJS.Workbook;await wb.xlsx.load(await file.arrayBuffer());wb.worksheets[0].eachRow(r=>{const v=[];r.eachCell({includeEmpty:true},(c,i)=>v[i-1]=String(c.text??'').trim());filas.push(v)})}
+  if(/\.xlsx$/i.test(file.name)){await lib('exceljs.min.js');const wb=new ExcelJS.Workbook;await wb.xlsx.load(await file.arrayBuffer());wb.worksheets[0].eachRow(r=>{const v=[];r.eachCell({includeEmpty:true},(c,i)=>v[i-1]=String(textoCelda(c)).trim());filas.push(v)})}
   else{const by=await file.arrayBuffer();let t=new TextDecoder('utf-8').decode(by);if(t.includes('\ufffd'))t=new TextDecoder('windows-1252').decode(by);t=t.replace(/^\ufeff/,'');const s=[';','\t',','].sort((a,b)=>t.split('\n')[0].split(b).length-t.split('\n')[0].split(a).length)[0];filas=t.split(/\r?\n/).map(l=>(l.match(new RegExp(`("([^"]|"")*"|[^${s}]*)(${s}|$)`,'g'))||[]).map(x=>x.replace(new RegExp(s+'$'),'').trim().replace(/^"|"$/g,'').replace(/""/g,'"')))}
-  filas=filas.map(r=>Array.from(r,x=>x||'')).filter(r=>r.some(Boolean));let ic=-1,ino=-1,ini=0;const cab=filas.slice(0,8).map(r=>r.map(llano));
-  cab.some((r,i)=>{const a=r.findIndex(x=>/^(cod|n[ºo°.]|num|id\b)/.test(x)),b=r.findIndex((x,j)=>j!==a&&/nombre|cliente|razon|name|empresa/.test(x));if(a>-1&&b>-1){ic=a;ino=b;ini=i+1;return true}});
+  filas=filas.map(r=>Array.from(r,x=>x||'')).filter(r=>r.some(Boolean));let ic=-1,ino=-1,iot=-1,ini=0;const cab=filas.slice(0,8).map(r=>r.map(llano));
+  cab.some((r,i)=>{const a=r.findIndex(x=>/^(cod|ref|cliente potencial|n[ºo°]?\.?( |$)|num|id\b)/.test(x)),busca=re=>r.findIndex((x,j)=>j!==a&&re.test(x)),b=[/^nombre/,/nombre|name/,/cliente|razon|empresa/].map(busca).find(j=>j>-1)??-1;
+    if(a>-1&&b>-1){ic=a;ino=b;iot=r.findIndex((x,j)=>j!==a&&j!==b&&/nombre comercial|razon social/.test(x));ini=i+1;return true}});
   /* sin columna de código: vale con el nombre */
   if(ino<0)cab.some((r,i)=>{const b=r.findIndex(x=>/^(nombre|cliente|razon social|empresa)s?$/.test(x));if(b>-1){ino=b;ini=i+1;return true}});
   if(ino<0){if(filas.some(r=>r[1])){ic=0;ino=1}else ino=0}
-  return filas.slice(ini).map(r=>({codigo:ic<0?'':r[ic]||'',nombre:r[ino]||''})).filter(c=>c.nombre).map(c=>({id:(pot?'p:':'')+(c.codigo||'n:'+llano(c.nombre)),...c,pot:!!pot}))}
+  return filas.slice(ini).map(r=>({codigo:ic<0?'':r[ic]||'',nombre:r[ino]||r[iot]||'',otro:r[iot]||''})).filter(c=>c.nombre).map(({otro,...c})=>({id:(pot?'p:':'')+(c.codigo||'n:'+llano(c.nombre)),...c,...(otro&&llano(otro)!==llano(c.nombre)?{otro}:{}),pot:!!pot}))}
 /* sustituye una de las dos listas; conserva los clientes ya usados en algún día */
 async function ponClientes(l,pot){const usados=new Set([...dias.values()].flatMap(d=>d.clientes)),ids=new Set(l.map(c=>c.id)),t=[...[...clientes.values()].filter(c=>!ids.has(c.id)&&(!!c.pot!==!!pot||usados.has(c.id))),...l];
   await tx(['clientes'],'readwrite',([s])=>{s.clear();t.forEach(c=>s.put(c))});clientes=new Map(t.map(c=>[c.id,c]))}
@@ -346,9 +358,9 @@ const sinc=()=>cadena=cadena.then(async()=>{if(!dirListo)return;
 /* --- leer: vale igual para la carpeta de Android y para los archivos elegidos en el iPhone --- */
 async function listaDir(d,pre='',n=0){const l=[];for await(const [k,h] of d.entries()){if(h.kind==='file')l.push({nombre:k,ruta:pre+k,abre:()=>h.getFile()});else if(n<1&&k!=='Informes')l.push(...await listaDir(h,pre+k+'/',n+1))}return l}
 async function importa(l){const av=[],r={tickets:0,sinFoto:0};
-  for(const pot of [false,true]){const c=l.filter(x=>/client/i.test(x.nombre)&&/potencial/i.test(x.nombre)===pot&&!/^[~.]/.test(x.nombre)),x=c.find(x=>/\.xlsx$/i.test(x.nombre))||c.find(x=>/\.(csv|txt)$/i.test(x.nombre)),que=pot?'clientes potenciales':'clientes';
+  for(const pot of [false,true]){const c=l.filter(x=>(pot?/potencial/i.test(x.nombre):/client/i.test(x.nombre)&&!/potencial/i.test(x.nombre))&&!/^[~.]/.test(x.nombre)),x=c.find(x=>/\.xlsx$/i.test(x.nombre))||c.find(x=>/\.(csv|txt)$/i.test(x.nombre)),que=pot?'clientes potenciales':'clientes';
     if(!x){if(c.length)av.push(`Guarda la lista de ${que} como .xlsx.`);continue}
-    try{const file=await x.abre(),firma=[file.name,file.size,file.lastModified].join('|');if(hecho.listas[que]===firma&&[...clientes.values()].some(c=>!!c.pot===pot))continue;const f=await leeLista(file,pot);if(!f.length)throw new Error('vacía');await ponClientes(f,pot);hecho.listas[que]=firma;r[que]=f.length}catch(e){console.error(e);av.push(`No he podido leer la lista de ${que}.`)}}
+    try{const file=await x.abre(),firma=['f2',file.name,file.size,file.lastModified].join('|');if(hecho.listas[que]===firma&&[...clientes.values()].some(c=>!!c.pot===pot))continue;const f=await leeLista(file,pot);if(!f.length)throw new Error('vacía');await ponClientes(f,pot);hecho.listas[que]=firma;r[que]=f.length}catch(e){console.error(e);av.push(`No he podido leer la lista de ${que}.`)}}
   const ds=[];for(const x of l.filter(x=>/^gastos_\d{4}-\d{2}.*\.json$/i.test(x.nombre)))try{const d=JSON.parse(await(await x.abre()).text());if(d.app==='mis-gastos')ds.push(d)}catch(e){console.error(e);av.push(`${x.nombre} está dañado.`)}
   const vacio=!gastos.size,bor=new Set([...(aj.borrados||[]),...ds.flatMap(d=>d.borrados||[])]);
   if(ds.length){aj.borrados=[...bor].slice(-500);if(vacio)Object.assign(aj,ds.sort((a,b)=>a.mes.localeCompare(b.mes)).at(-1).ajustes);
@@ -361,7 +373,7 @@ async function importa(l){const av=[],r={tickets:0,sinFoto:0};
       const orig=await(await x.abre()).arrayBuffer();await tx(['gastos','fotos'],'readwrite',([a,b])=>{a.put(g);b.put({id:g.id,orig})});gastos.set(g.id,g);await ponRecorte(g.id,await lienzoDe(g.id),g.esq||TODO,true,true)}
     /* la hoja vacía que se crea al instalar sobra si ya venía otra con el mismo nombre */
     for(const h of [...hojas.values()])if(!deHoja(h.id).length&&[...hojas.values()].some(o=>o.id!==h.id&&o.nombre===h.nombre&&deHoja(o.id).length)){await quita('hojas',h.id);hojas.delete(h.id)}
-    if(!hojas.has(aj.hoja)||vacio&&!deHoja().length)aj.hoja=[...gastos.values()].sort(orden).at(-1)?.hoja||[...hojas.keys()].pop();await guardaAj()}
+    if(!hojas.has(aj.hoja)||vacio&&!deHoja().length)aj.hoja=[...gastos.values()].sort(orden).at(-1)?.hoja||null;await guardaAj()}
   /* lo que ya está en la carpeta no se vuelve a guardar */
   for(const g of gastos.values()){const x=l.find(x=>x.nombre.endsWith(marca(g.id)));if(x){const p=x.ruta.split('/').slice(-2);hecho.fotos[g.id]=DIRECTA?p.join('/'):(/^\d{4}-\d{2}$/.test(p[0])&&p[1]?p[0]:mesDe(g))+'/'+x.nombre}}
   if(!DIRECTA)for(const d of ds)if(hecho.meses[d.mes]===undefined)hecho.meses[d.mes]=firmaMes(d.mes);
@@ -403,10 +415,9 @@ $('carBoton').onclick=()=>{if(DIRECTA&&dir)reconecta();else if(DIRECTA)$('carEli
 
 /* ================= arranque ================= */
 async function cargaTodo(){const m=async n=>new Map((await todos(n)).map(x=>[x.id,x]));[gastos,hojas,clientes,dias]=await Promise.all(['gastos','hojas','clientes','dias'].map(m));aj={...aj,...(await trae('ajustes','general')||{})};
-  if(!hojas.size){const s=new Date().toLocaleDateString('es-ES',{month:'long'}),h={id:nid(),creado:Date.now(),mes:hoy().slice(0,7),ambito:'Nacional',pais:'',nombre:`${s[0].toUpperCase()+s.slice(1)} ${new Date().getFullYear()} Nacional`};await pon('hojas',h);hojas.set(h.id,h)}
-  if(!hojas.has(aj.hoja)){aj.hoja=[...hojas.keys()].pop();await guardaAj()}}
+  delete aj.clave;delete aj.uso}
 (async()=>{
-  try{bd=await abreBD();await cargaTodo()}catch(e){console.error(e);avisar('No se puede abrir la base de datos. Si estás en navegación privada, sal de ella y vuelve a abrir la app.');return}
+  try{bd=await abreBD();await cargaTodo();history.replaceState(null,'')}catch(e){console.error(e);avisar('No se puede abrir la base de datos. Si estás en navegación privada, sal de ella y vuelve a abrir la app.');return}
   navigator.storage?.persist?.().catch(()=>{});const inst=matchMedia('(display-mode: standalone)').matches||navigator.standalone;$('instala').hidden=!!inst||gastos.size>0;pinta();arrancaCarpeta();
   if('serviceWorker'in navigator){try{const r=await navigator.serviceWorker.register('sw.js');const ver=()=>{if(r.waiting&&navigator.serviceWorker.controller)$('nueva').hidden=false};ver();r.addEventListener('updatefound',()=>r.installing?.addEventListener('statechange',ver));
       $('actualizar').onclick=()=>{navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload());r.waiting?.postMessage('actualiza')};document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}catch(e){console.error(e)}}
