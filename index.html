@@ -15,7 +15,7 @@
 <link rel="icon" href="icono-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#0b0b0b,#f4f4f4);--mut:light-dark(#666,#a3a3a3);--line:light-dark(#d4d4d4,#3a3a3a);--soft:light-dark(#f3f3f3,#1c1c1c);--red:#e4002b;--redt:light-dark(#c80025,#ff6b80);--arr:env(safe-area-inset-top,0px);--aba:env(safe-area-inset-bottom,0px)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#0b0b0b,#f4f4f4);--mut:light-dark(#666,#a3a3a3);--line:light-dark(#d4d4d4,#3a3a3a);--soft:light-dark(#f3f3f3,#1c1c1c);--red:#e4002b;--verde:light-dark(#dcebcf,#2d4027);--redt:light-dark(#c80025,#ff6b80);--arr:env(safe-area-inset-top,0px);--aba:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -33,7 +33,7 @@ select{padding-right:30px;background-image:linear-gradient(45deg,transparent 50%
 label{display:grid;gap:3px;font-size:14px;color:var(--mut);align-content:start}
 main{max-width:720px;margin:auto;padding:calc(10px + var(--arr)) 16px calc(130px + var(--aba))}
 .top{display:flex;justify-content:space-between;align-items:center;border-top:8px solid var(--ink);padding-top:8px}.top h1{font-size:20px}
-.junta button{font-size:15px;padding:8px 10px;flex:1 1 auto}#hojaNom{font-size:22px;margin-top:14px}
+.top{gap:8px}.top h1{flex:1;white-space:nowrap}.top button{font-size:15px;padding:8px 10px;white-space:nowrap}#volver{background:var(--verde)}@media(max-width:389px){.top h1{font-size:17px}.top button{font-size:14px;padding:8px}}#hojaNom{font-size:22px;margin-top:14px}
 #total{font-size:clamp(34px,10vw,56px);margin:6px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .acc{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .nota{background:var(--soft);padding:12px 14px;margin-top:14px}.nota button{margin-top:8px}
@@ -41,15 +41,15 @@ main{max-width:720px;margin:auto;padding:calc(10px + var(--arr)) 16px calc(130px
 .dia{display:block;width:100%;text-align:left;border:0;padding:0 0 4px;font-weight:500;font-size:14px;color:var(--mut);min-height:36px;border-bottom:1px solid var(--line)}
 .dia.no{color:var(--redt)}
 .fila{display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);padding:3px 0;font-weight:400}
-.fila img,.fila i{width:32px;height:38px;object-fit:cover;object-position:top;background:var(--soft);display:block}
+.fila i{display:grid!important;place-items:center;font-style:normal;color:var(--mut)}.fila img,.fila i{width:32px;height:38px;object-fit:cover;object-position:top;background:var(--soft);display:block}
 .fila b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.imp{font-weight:700;font-variant-numeric:tabular-nums}
 .rev{color:var(--redt);font-weight:600;font-size:14px}
 .vacio{padding:32px 0;max-width:34ch}.vacio h2{font-size:26px;margin-bottom:8px}
 .barra{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(12px + var(--aba))}
-.barra div{max-width:688px;margin:auto;display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.barra div{max-width:688px;margin:auto;display:grid;grid-template-columns:1.8fr 1fr 1fr;gap:8px}
 .barra .una{grid-template-columns:1fr}.hoja{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;border-bottom:1px solid var(--line)}.hoja .fila b{white-space:normal}.hoja .fila{flex:1 1 200px;border:0;grid-template-columns:1fr auto;padding:12px 0}.quita{font-size:14px;border-color:var(--line);margin:6px 0}.quita.red{border-color:var(--red)}.otro{display:block;font-weight:400}
-.barra label{display:flex;align-items:center;justify-content:center;min-height:56px;font-weight:700;font-size:16px;color:var(--ink);cursor:pointer;border:1.5px solid var(--ink)}
-.barra label.red{color:#fff;border-color:var(--red);font-size:18px}.barra label:focus-within{outline:3px solid var(--redt);outline-offset:2px}
+.barra button{padding:8px 4px}.barra label{display:flex;align-items:center;justify-content:center;min-height:56px;font-weight:700;font-size:16px;color:var(--ink);cursor:pointer;border:1.5px solid var(--ink)}
+.barra label.red{color:#fff;border-color:var(--red);font-size:17px}.barra label:focus-within{outline:3px solid var(--redt);outline-offset:2px}
 .fich{position:absolute;opacity:0;width:1px;height:1px;padding:0}
 dialog{width:100%;max-width:720px;height:100%;max-height:100%;margin:0 auto;border:0;padding:0;background:var(--bg);color:var(--ink);overflow-y:auto;overscroll-behavior:contain}
 dialog::backdrop{background:#000a}
@@ -73,7 +73,7 @@ dialog::backdrop{background:#000a}
 </head>
 <body>
 <main>
-  <div class="top"><h1>Mis gastos</h1><button id="abrirAjustes">Ajustes</button></div>
+  <div class="top"><h1>Mis gastos</h1><button id="volver" hidden>Hojas de gastos</button><button id="abrirAjustes">Ajustes</button></div>
   <div id="instala" class="nota" hidden><b>Instálala antes de empezar.</b><br>iPhone: en Safari, Compartir y «Añadir a pantalla de inicio». Android: en Chrome, menú ⋮ e «Instalar aplicación». Después, ábrela siempre desde el icono.</div>
   <div id="nueva" class="nota" hidden>Hay una versión nueva de la app.<br><button id="actualizar">Actualizar</button></div>
   <div id="carAviso" class="nota" hidden><span id="carTxt"></span><br><button id="carBoton"></button></div>
@@ -86,7 +86,7 @@ dialog::backdrop{background:#000a}
   <h2 id="hojaNom"></h2>
   <p id="total" class="big">0,00 €</p>
   <p id="cuenta" class="mut"></p>
-  <div class="acc junta"><button id="volver">Hojas de gastos</button><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar</button></div>
+  <div class="acc"><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar hoja</button></div>
   <div id="lista"></div>
   <div id="vacio" class="vacio" hidden><h2>Haz la foto al primer ticket</h2><p class="mut">Que se vea entero, recto y con buena luz. Queda guardado en el móvil en cuanto haces la foto.</p></div>
   </section>
@@ -95,6 +95,7 @@ dialog::backdrop{background:#000a}
 <div class="barra" id="barraHoja" hidden><div>
   <label class="red">Foto del ticket<input class="fich" id="camara" type="file" accept="image/*" capture="environment"></label>
   <label>Galería<input class="fich" id="galeria" type="file" accept="image/*" multiple></label>
+  <button id="aMano">A mano</button>
 </div></div>
 
 <dialog id="dFicha" aria-labelledby="fichaT">
