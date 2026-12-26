@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='5';
+const APP_VERSION='1.0.06';
 /* ================= utilidades ================= */
 const $=i=>document.getElementById(i),f=$('f');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -424,9 +424,23 @@ $('carBoton').onclick=()=>{if(DIRECTA&&dir)reconecta();else if(DIRECTA)$('carEli
 /* ================= arranque ================= */
 async function cargaTodo(){const m=async n=>new Map((await todos(n)).map(x=>[x.id,x]));[gastos,hojas,clientes,dias]=await Promise.all(['gastos','hojas','clientes','dias'].map(m));aj={...aj,...(await trae('ajustes','general')||{})};
   delete aj.clave;delete aj.uso}
+/* versión nueva: recién abierta y sin haber tocado nada se aplica sola; si ya se está usando, avisa para no cortar una foto o un ticket a medias */
+let tocada=false;addEventListener('pointerdown',()=>{tocada=true},{capture:true,once:true});
+async function actualizaciones(){
+  const sw=navigator.serviceWorker,habia=!!sw.controller,r=await sw.register('sw.js');let recarga=false;
+  const aplica=()=>{recarga=true;r.waiting?.postMessage('actualiza')};
+  sw.addEventListener('controllerchange',()=>{if(recarga)location.reload()});
+  const ver=()=>{if(!r.waiting||!habia)return;$('nueva').hidden=false;if(!tocada&&!document.querySelector('dialog[open]')&&!work.size)aplica()};
+  const sigue=w=>w?.addEventListener('statechange',ver);
+  ver();sigue(r.installing);r.addEventListener('updatefound',()=>sigue(r.installing));
+  $('actualizar').onclick=aplica;
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})});
+  $('buscaVer').onclick=async()=>{const di=t=>$('estVer').textContent=t;di('Buscando…');
+    try{await r.update();const w=r.installing;if(w){di('Descargando la versión nueva…');await new Promise((ok,no)=>w.addEventListener('statechange',()=>{if(w.state==='installed')ok();else if(w.state==='redundant')no(new Error('sw'))}))}
+      if(r.waiting){di('Actualizando…');aplica()}else di(`Tienes la última versión, la ${APP_VERSION}.`)}catch(e){console.error(e);di('No se ha podido comprobar. Mira si tienes conexión.')}}}
+
 (async()=>{
   try{bd=await abreBD();await cargaTodo();history.replaceState(null,'')}catch(e){console.error(e);avisar('No se puede abrir la base de datos. Si estás en navegación privada, sal de ella y vuelve a abrir la app.');return}
   navigator.storage?.persist?.().catch(()=>{});const inst=matchMedia('(display-mode: standalone)').matches||navigator.standalone;$('instala').hidden=!!inst||gastos.size>0;if(hojas.has(aj.hoja))entraHoja(aj.hoja);else pinta();arrancaCarpeta().then(preparaMes);
-  if('serviceWorker'in navigator){try{const r=await navigator.serviceWorker.register('sw.js');const ver=()=>{if(r.waiting&&navigator.serviceWorker.controller)$('nueva').hidden=false};ver();r.addEventListener('updatefound',()=>r.installing?.addEventListener('statechange',ver));
-      $('actualizar').onclick=()=>{navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload());r.waiting?.postMessage('actualiza')};document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}catch(e){console.error(e)}}
+  if('serviceWorker'in navigator)try{await actualizaciones()}catch(e){console.error(e)}
 })();
