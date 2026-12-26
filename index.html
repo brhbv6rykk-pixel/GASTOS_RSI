@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mis gastos</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<!-- La única dirección externa permitida es la del OCR. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://eu-vision.googleapis.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mis gastos">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e0e0e">
+<link rel="apple-touch-icon" href="icono-180.png">
+<link rel="icon" href="icono-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#0b0b0b,#f4f4f4);--mut:light-dark(#666,#a3a3a3);--line:light-dark(#d4d4d4,#3a3a3a);--soft:light-dark(#f3f3f3,#1c1c1c);--red:#e4002b;--redt:light-dark(#c80025,#ff6b80);--arr:env(safe-area-inset-top,0px);--aba:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0}h1,h2,h3,.big{font-weight:800;line-height:1.08;letter-spacing:-.015em}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;border:1.5px solid var(--ink);background:transparent;padding:8px 14px;cursor:pointer;font-weight:600;border-radius:0}
+button:disabled{opacity:.45}
+.red{background:var(--red);border-color:var(--red);color:#fff}.plain{border-color:transparent;padding-inline:8px}
+:focus-visible{outline:3px solid var(--redt);outline-offset:2px}
+[hidden]{display:none!important}
+.mut{color:var(--mut);font-size:14px}
+input,select,textarea{width:100%;height:48px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font-size:17px;border-radius:0;-webkit-appearance:none;appearance:none}
+textarea{height:80px;padding:10px;line-height:1.4}
+select{padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(-45deg,transparent 50%,var(--ink) 50%);background-size:6px 6px;background-position:right 16px center,right 10px center;background-repeat:no-repeat}
+label{display:grid;gap:3px;font-size:14px;color:var(--mut);align-content:start}
+main{max-width:720px;margin:auto;padding:calc(10px + var(--arr)) 16px calc(130px + var(--aba))}
+.top{display:flex;justify-content:space-between;align-items:center;border-top:8px solid var(--ink);padding-top:8px}.top h1{font-size:20px}
+#hoja{margin-top:12px;font-weight:700;border-color:var(--ink)}
+#total{font-size:clamp(46px,15vw,84px);margin:16px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.acc{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.nota{background:var(--soft);padding:12px 14px;margin-top:14px}.nota button{margin-top:8px}
+.grupo{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-weight:700;margin:22px 0 0;padding-top:6px;border-top:2px solid var(--ink)}
+.dia{display:block;width:100%;text-align:left;border:0;padding:2px 0 8px;font-weight:500;font-size:14px;color:var(--mut);min-height:36px;border-bottom:1px solid var(--line)}
+.dia.no{color:var(--redt)}
+.fila{display:grid;grid-template-columns:46px 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);padding:10px 0;font-weight:400}
+.fila img,.fila i{width:46px;height:58px;object-fit:cover;object-position:top;background:var(--soft);display:block}
+.fila b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.imp{font-weight:700;font-variant-numeric:tabular-nums}
+.rev{color:var(--redt);font-weight:600;font-size:14px}
+#vacio{padding:32px 0;max-width:34ch}#vacio h2{font-size:26px;margin-bottom:8px}
+.barra{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(12px + var(--aba))}
+.barra div{max-width:688px;margin:auto;display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.barra label{display:flex;align-items:center;justify-content:center;min-height:56px;font-weight:700;font-size:16px;color:var(--ink);cursor:pointer;border:1.5px solid var(--ink)}
+.barra label.red{color:#fff;border-color:var(--red);font-size:18px}.barra label:focus-within{outline:3px solid var(--redt);outline-offset:2px}
+.fich{position:absolute;opacity:0;width:1px;height:1px;padding:0}
+dialog{width:100%;max-width:720px;height:100%;max-height:100%;margin:0 auto;border:0;padding:0;background:var(--bg);color:var(--ink);overflow-y:auto;overscroll-behavior:contain}
+dialog::backdrop{background:#000a}
+.cab{position:sticky;top:0;z-index:3;background:var(--bg);display:flex;align-items:center;gap:8px;padding:calc(6px + var(--arr)) 12px 6px;border-bottom:2px solid var(--ink)}.cab h2{font-size:19px;flex:1}
+.cuerpo{padding:16px 16px calc(50px + var(--aba))}.cuerpo h3{font-size:19px;margin:30px 0 6px}
+#marco{position:relative;background:var(--soft);display:grid;place-items:center;min-height:110px}
+#marco img{display:block;max-width:100%;max-height:46vh}#marco.corte img{max-height:62vh}
+#marco svg{position:absolute;overflow:visible;touch-action:none}
+#marco polygon{fill:#e4002b22;stroke:#e4002b;stroke-width:2}#marco circle{fill:#e4002b;fill-opacity:.35;stroke:#fff;stroke-width:3}
+.est{min-height:24px;margin:8px 0;font-weight:600}
+.rej{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 10px}
+.w6{grid-column:span 6}.w3{grid-column:span 3}
+.tot input{height:62px;font-size:30px;font-weight:800;border-color:var(--ink);color:var(--ink)}
+.gr{min-height:56px;font-size:18px;width:100%}
+#dudas{grid-column:1/-1;background:var(--soft);padding:10px 12px;white-space:pre-line}
+.cli{border-top:2px solid var(--ink);padding-top:10px;margin-top:4px}
+.chip{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1.5px solid var(--ink);padding:0 0 0 12px;margin-top:8px;color:var(--ink);font-size:16px}.chip span{padding:6px 0}.chip button{border:0;min-width:48px;font-size:20px}
+.res{max-height:270px;overflow-y:auto;border:1.5px solid var(--line);border-top:0}.res button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);font-weight:500}
+.dos{display:grid;gap:10px;margin:16px 0}.dos button{min-height:58px;font-size:17px}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>Mis gastos</h1><button id="abrirAjustes">Ajustes</button></div>
+  <select id="hoja" aria-label="Hoja de gastos"></select>
+  <p id="total" class="big">0,00 €</p>
+  <p id="cuenta" class="mut"></p>
+  <div class="acc"><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar hoja</button></div>
+  <div id="instala" class="nota" hidden><b>Instálala antes de empezar.</b><br>iPhone: en Safari, Compartir y «Añadir a pantalla de inicio». Android: en Chrome, menú ⋮ e «Instalar aplicación». Después, ábrela siempre desde el icono.</div>
+  <div id="nueva" class="nota" hidden>Hay una versión nueva de la app.<br><button id="actualizar">Actualizar</button></div>
+  <div id="carAviso" class="nota" hidden><span id="carTxt"></span><br><button id="carBoton"></button></div>
+  <p id="aviso" class="nota" role="status" hidden></p>
+  <div id="lista"></div>
+  <div id="vacio" hidden><h2>Haz la foto al primer ticket</h2><p class="mut">Que se vea entero, recto y con buena luz. Queda guardado en el móvil en cuanto haces la foto.</p></div>
+</main>
+<div class="barra"><div>
+  <label class="red">Foto del ticket<input class="fich" id="camara" type="file" accept="image/*" capture="environment"></label>
+  <label>Galería<input class="fich" id="galeria" type="file" accept="image/*" multiple></label>
+</div></div>
+
+<dialog id="dFicha" aria-labelledby="fichaT">
+  <div class="cab"><button class="plain" data-cierra>Cerrar</button><h2 id="fichaT">Revisar ticket</h2><button class="plain" id="borrar">Borrar</button></div>
+  <div class="cuerpo">
+    <div id="marco"><img id="foto" alt="Foto del ticket"><svg id="puntos" hidden><polygon/><circle r="17"/><circle r="17"/><circle r="17"/><circle r="17"/></svg></div>
+    <div class="acc"><button id="recortar">Ajustar recorte</button><button id="aplicar" class="red" hidden>Aplicar recorte</button><button id="entera" hidden>Foto entera</button><button id="releer">Leer otra vez</button></div>
+    <p id="estado" class="est" role="status"></p>
+    <form id="f" class="rej" autocomplete="off">
+      <p id="dudas" hidden></p>
+      <label class="w6 tot">Total pagado (€)<input id="fTotal" name="total" inputmode="decimal"></label>
+      <label class="w6">Tipo de gasto<select id="fTipo" name="tipo"></select></label>
+      <label class="w3">Fecha<input id="fFecha" name="fecha" type="date"></label>
+      <label class="w3">Hora<input id="fHora" name="hora" type="time"></label>
+      <label class="w6">Localidad o país<input id="fLoc" name="localidad" list="locs"></label>
+      <datalist id="locs"></datalist>
+      <label class="w6">Hoja de gastos<select id="fHoja" name="hoja"></select></label>
+      <label class="w6">Nota (opcional)<input id="fNota" name="nota"></label>
+      <div class="w6 cli" id="cliF"></div>
+      <button class="red gr w6" type="submit" id="guardar">Guardar gasto</button>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="dDia" aria-labelledby="diaT">
+  <div class="cab"><button class="plain" data-cierra>Cerrar</button><h2 id="diaT">Clientes del día</h2></div>
+  <div class="cuerpo"><div id="cliD"></div><button class="red gr" id="guardarDia" style="margin-top:18px">Guardar</button></div>
+</dialog>
+
+<dialog id="dHoja" aria-labelledby="hojaT">
+  <div class="cab"><button class="plain" data-cierra>Cerrar</button><h2 id="hojaT">Nueva hoja de gastos</h2><button class="plain" id="borrarHoja">Borrar</button></div>
+  <div class="cuerpo"><form id="fh" class="rej" autocomplete="off">
+    <label class="w3">Mes<input id="hMes" type="month"></label>
+    <label class="w3">Tipo<select id="hAmb"><option>Nacional</option><option>Unión Europea</option><option>Exportación</option></select></label>
+    <label class="w6" id="filaPais">País (opcional)<input id="hPais"></label>
+    <label class="w6">Nombre de la hoja<input id="hNom"></label>
+    <button class="red gr w6" type="submit">Guardar hoja</button><p id="estH" class="est w6" role="status"></p></form></div>
+</dialog>
+
+<dialog id="dInf" aria-labelledby="infT">
+  <div class="cab"><button class="plain" data-cierra>Cerrar</button><h2 id="infT">Excel y PDF</h2></div>
+  <div class="cuerpo"><p id="resumen" style="font-size:18px;font-weight:700"></p><p id="faltan" class="rev"></p>
+    <label style="margin-top:14px">Tamaño de los tickets en el A4<select id="cols"><option value="3">Normal: 3 por fila</option><option value="2">Grande: 2 por fila</option><option value="4">Pequeño: 4 por fila</option></select></label>
+    <div class="dos"><button id="xls">Preparar Excel</button><button id="pdf">Preparar PDF con los tickets</button></div>
+    <p id="estInf" class="est" role="status"></p><button id="enviarInf" class="red gr" hidden>Guardar o enviar</button></div>
+</dialog>
+
+<dialog id="dAj" aria-labelledby="ajT">
+  <div class="cab"><button class="plain" data-cierra>Cerrar</button><h2 id="ajT">Ajustes</h2></div>
+  <div class="cuerpo">
+    <h3 style="margin-top:0">Carpeta</h3><p class="mut" id="carEst"></p>
+    <div class="acc"><button id="carElige" class="red" hidden>Elegir carpeta</button><button id="carLee">Leer la carpeta</button><button id="carArch">Elegir archivos sueltos</button></div>
+    <div id="carMeses" hidden><label>Mes<select id="carMes"></select></label><div class="dos"><button id="carGuarda" class="red">Guardar</button></div></div>
+    <input class="fich" id="fCarpeta" type="file" webkitdirectory multiple><input class="fich" id="fSueltos" type="file" multiple>
+    <p id="estCar" class="est" role="status"></p>
+    <h3>Clientes</h3><p class="mut" id="cliEst"></p><p class="mut">Se leen de dos Excel de la carpeta: «clientes» y «clientes_potenciales», con una columna de código y otra de nombre.</p>
+    <form id="fc" class="rej"><label class="w3">Código<input id="cCod"></label><label class="w3">Cliente<input id="cNom"></label><button class="w6">Añadir cliente</button></form>
+    <p id="estCli" class="est" role="status"></p>
+    <h3>Lectura de tickets</h3><p class="mut" id="ocrEst"></p>
+    <form id="fOcr" class="rej"><label class="w6">Clave de Google Cloud Vision<input id="cClave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="w3">Probar y guardar</button><button type="button" class="w3" id="quitaClave" hidden>Borrar clave</button></form>
+    <p id="estOcr" class="est" role="status"></p>
+    <h3>Tipos de gasto</h3><label>Uno por línea<textarea id="aTipos" style="height:220px"></textarea></label>
+    <h3>Datos del informe</h3><div class="rej"><label class="w3">Nombre<input id="aNom"></label><label class="w3">Empresa<input id="aEmp"></label></div>
+    <p class="mut" style="margin-top:28px" id="espacio"></p>
+  </div>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>
