@@ -5,8 +5,8 @@
 <title>Mis gastos</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<!-- La única dirección externa permitida es la del OCR. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.ocr.space; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<!-- Direcciones externas permitidas: el OCR y el cambio oficial del euro. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.ocr.space https://api.frankfurter.dev; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mis gastos">
 <meta name="theme-color" content="#0b3b36">
@@ -44,7 +44,7 @@ main>.verde{padding:var(--arr) 16px 12px}
 #hojaNom{font-size:20px;overflow-wrap:anywhere}
 .cifra{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 12px}
 .big{font:700 clamp(38px,13.3vw,52px)/1.16 var(--tit);font-variant-numeric:tabular-nums;white-space:nowrap}
-#hojaCab .acc{margin:8px 0 4px}#hojaCab .acc button{flex:1;background:var(--verde2);border-color:var(--verde2);color:#fff}#hojaCab .acc button:active{background:#256860}
+#hojaCab .acc{margin:8px 0 4px}#hojaCab .acc button{flex:1 1 auto;padding-inline:8px;background:var(--verde2);border-color:var(--verde2);color:#fff}#hojaCab .acc button:active{background:#256860}
 .acc{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .nota{padding:12px 16px;border-bottom:1px solid var(--line);font-size:15px}
 .fil{display:flex;align-items:center;gap:12px;padding-block:2px;min-height:52px}.fil span{flex:1}.fil .ico{color:var(--acc)}
@@ -57,6 +57,7 @@ main>.verde{padding:var(--arr) 16px 12px}
 .desliza+.desliza .fila::before{content:"";position:absolute;top:0;left:60px;right:0;border-top:1px solid var(--line)}
 .fila img,.fila i{width:32px;height:40px;border-radius:4px;background:var(--salvia);display:grid;place-items:center;object-fit:cover;object-position:top;color:var(--acc)}.fila i .ico{width:18px;height:18px}
 .fila b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.imp{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.imp{text-align:right}.imp small{display:block;font-size:15px;font-weight:400;color:var(--mut)}
 .rev{color:var(--redt);font-weight:600;font-size:15px}
 .vacio{padding:32px 16px;max-width:36ch}.vacio h2{font-size:24px;margin-bottom:8px}
 .hoja{display:flex;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line)}
@@ -98,8 +99,9 @@ dialog::backdrop{background:#000a}
 .est{margin:8px 0;font-weight:600}.est:empty{display:none}
 .listo{display:flex;gap:12px;align-items:center;background:var(--salvia);border-radius:8px;padding:12px;overflow-wrap:anywhere}.listo::before{content:"✓";font-size:20px;color:var(--acc)}
 .rej{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px 12px}
-p+.rej,#carMeses{margin-top:12px}
-.w6{grid-column:span 6}.w3{grid-column:span 3}
+p+.rej,#carHojas{margin-top:12px}
+.w6{grid-column:span 6}.w3{grid-column:span 3}.w4{grid-column:span 4}.w2{grid-column:span 2}
+.tot select{height:68px;font-weight:700}#cambio{background:var(--salvia);border-radius:8px;padding:12px}#cRes{font-weight:600}#cRes:empty{display:none}#cRes.listo{padding:0}
 .tot input{height:68px;font:700 34px/1 var(--tit);border:2px solid var(--acc)}
 #dudas{grid-column:1/-1;background:var(--salvia);border-radius:8px;padding:10px 12px;white-space:pre-line}
 .cli h3{margin-top:4px}#cliD h3{margin-top:-16px}
@@ -118,7 +120,7 @@ p+.rej,#carMeses{margin-top:12px}
   <div id="hojaCab" hidden>
     <h2 id="hojaNom"></h2>
     <div class="cifra"><p id="total" class="big">0,00 €</p><p id="cuenta"></p></div>
-    <div class="acc"><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar hoja</button></div>
+    <div class="acc"><button id="guardaHoja" hidden>Guardar</button><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar hoja</button></div>
   </div>
   </div>
   <div id="instala" class="nota" hidden><b>Instálala antes de empezar.</b><br>iPhone: en Safari, Compartir y «Añadir a pantalla de inicio». Android: en Chrome, menú ⋮ e «Instalar aplicación». Después, ábrela siempre desde el icono.</div>
@@ -150,7 +152,14 @@ p+.rej,#carMeses{margin-top:12px}
     <p id="estado" class="est" role="status"></p>
     <form id="f" class="rej" autocomplete="off">
       <p id="dudas" hidden></p>
-      <label class="w6 tot">Total pagado (€)<input id="fTotal" name="total" inputmode="decimal"></label>
+      <label class="w4 tot">Total del ticket<input id="fTotal" name="total" inputmode="decimal"></label>
+      <label class="w2 tot">Moneda<select id="fMon" name="moneda"></select></label>
+      <div id="cambio" class="w6 rej" hidden>
+        <label class="w3"><span>100 € son (<span id="cMon"></span>)</span><input id="fCambio" name="cambio" inputmode="decimal"></label>
+        <label class="w3">Subir un %<input id="fRecargo" name="recargo" inputmode="decimal" placeholder="0"></label>
+        <p id="cOrigen" class="w6 mut" role="status"></p><p id="cRes" class="w6" role="status"></p>
+        <button type="button" id="cAcepta" class="w6" hidden></button>
+      </div>
       <label class="w6">Tipo de gasto<select id="fTipo" name="tipo"></select></label>
       <label class="w3">Fecha<input id="fFecha" name="fecha" type="date"></label>
       <label class="w3">Hora<input id="fHora" name="hora" type="time"></label>
@@ -177,6 +186,7 @@ p+.rej,#carMeses{margin-top:12px}
     <label class="w3">Tipo<select id="hAmb"></select></label>
     <label class="w6" id="filaPais">País (opcional)<input id="hPais"></label>
     <label class="w6">Nombre de la hoja<input id="hNom"></label>
+    <p class="mut w6">Se guarda en su propio archivo: <b id="hArch"></b></p>
     <p id="estH" class="est w6" role="status"></p></form></div>
   <div class="pie"><button class="pri gr" type="submit" form="fh">Guardar hoja</button></div>
 </dialog>
@@ -196,7 +206,7 @@ p+.rej,#carMeses{margin-top:12px}
   <div class="cuerpo">
     <h3>Carpeta</h3><p class="mut" id="carEst"></p>
     <div class="acc"><button id="carElige" class="pri" hidden>Elegir carpeta</button><button id="carLee">Leer la carpeta</button><button id="carArch">Elegir archivos sueltos</button></div>
-    <div id="carMeses" hidden><label>Mes<select id="carMes"></select></label><div class="dos"><button id="carGuarda" class="pri">Guardar</button></div></div>
+    <div id="carHojas" hidden><label>Hoja<select id="carHoja"></select></label><div class="dos"><button id="carGuarda" class="pri">Guardar</button></div></div>
     <input class="fich" id="fCarpeta" type="file" webkitdirectory multiple><input class="fich" id="fSueltos" type="file" multiple>
     <p id="estCar" class="est" role="status"></p>
     <h3>Clientes</h3><p class="mut" id="cliEst"></p><p class="mut">Se leen de dos Excel de la carpeta: «CLIENTES» y «POTENCIALES», con la referencia y el nombre de cada uno.</p>

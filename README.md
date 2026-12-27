@@ -8,7 +8,7 @@ App web para registrar gastos con la foto del ticket, en iPhone y Android. Funci
 
 Aquí solo va el programa. Los gastos, las fotos, los clientes y la clave del OCR están en el móvil. No subas aquí nada de eso.
 
-La única conexión externa es la lectura de tickets con [OCR.space](https://ocr.space/privacypolicy) (motor 2, servidores en la UE), si se pone una clave. Sin clave o sin conexión lee el propio móvil. La política de seguridad de `index.html` bloquea cualquier otra.
+Solo hay dos conexiones externas. La lectura de tickets con [OCR.space](https://ocr.space/privacypolicy) (motor 2, servidores en la UE), si se pone una clave; sin clave o sin conexión lee el propio móvil. Y la tabla de cambios oficiales del BCE, de [Frankfurter](https://frankfurter.dev), cuando un ticket va en otra moneda; no se envía ningún dato del gasto. La política de seguridad de `index.html` bloquea las demás.
 
 ## Publicarla
 
@@ -31,15 +31,20 @@ Después, ábrela siempre desde el icono.
 Mis gastos/
   CLIENTES.xlsx      «Código de cliente», «Nombre de búsqueda»…
   POTENCIALES.xlsx   «Cliente Potencial» (referencia), «Nombre»…
-  AAAA-MM/    fotos del mes y gastos_AAAA-MM.json
+  AAAA-MM/    fotos del mes
+  Hojas/      un archivo por hoja: «Diciembre 2026 Nacional.json», «… Internacional» o el país
   Informes/   Excel y PDF (en Android se guardan solos)
 ```
 
-En Android la app guarda sola en la carpeta. En iPhone, al guardar, cambiar o borrar un ticket se abre solo el menú de guardar y hay que confirmarlo, porque Safari no deja que una web escriba en ella. Las fotos de tickets borrados no se quitan de la carpeta. Con un atajo de la app Atajos que guarde siempre en «Mis gastos», no pregunta la carpeta; en ese caso los archivos quedan juntos, ordenados por fecha en el nombre.
+En Android la app guarda sola en la carpeta. En iPhone se guarda a mano, con el botón «Guardar» de cada hoja, porque Safari no deja que una web escriba en ella; si una hoja lleva 7 días con cambios sin guardar, la app avisa. Las fotos y hojas borradas no se quitan de la carpeta. Los `gastos_AAAA-MM.json` de versiones anteriores se siguen leyendo. Con un atajo de la app Atajos que guarde siempre en «Mis gastos», no pregunta la carpeta; en ese caso los archivos quedan juntos, ordenados por fecha en el nombre.
 
 ## Cambiar la app
 
 La versión va como `1.0.xx` y pasa a `1.1.xx` cuando lo decida Eder. Súbela con cada cambio en `APP_VERSION` (`app.js`) y en `VERSION` (`sw.js`), y la de `LIBS` si cambia una librería. Sin eso, los móviles siguen con la versión anterior.
+
+## Moneda extranjera
+
+El total se guarda en euros, junto al importe original, la moneda, el cambio por 100 € y el recargo. Euros = importe / cambio × 100 × (1 + recargo / 100). Si el BCE no publica esa moneda, o no hay conexión, el cambio se escribe a mano.
 
 ## Librerías incluidas
 
