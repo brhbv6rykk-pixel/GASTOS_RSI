@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='1.0.08';
+const APP_VERSION='1.0.09';
 /* ================= utilidades ================= */
 const $=i=>document.getElementById(i),f=$('f');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -47,7 +47,7 @@ function pinta(){
   $('vHojas').hidden=$('barraHojas').hidden=dentro;$('vHoja').hidden=$('barraHoja').hidden=$('volver').hidden=$('hojaCab').hidden=!dentro;
   if(dentro)pintaHoja();else pintaHojas();pintaCarpeta()}
 const ordenHojas=()=>[...hojas.values()].sort((a,b)=>b.mes.localeCompare(a.mes)||b.creado-a.creado);
-function pintaHojas(){let h='',y='';
+function pintaHojas(){let h='',y='';desl=null;
   for(const x of ordenHojas()){if(x.mes.slice(0,4)!==y){y=x.mes.slice(0,4);h+=`<p class="grupo">${y}</p>`}
     const l=deHoja(x.id),ok=l.filter(g=>g.ok),pe=l.length-ok.length;
     h+=`<div class="hoja"><button class="fila" data-hoja="${esc(x.id)}"><span><b>${esc(x.nombre)}</b> <span class="mut">${nGastos(ok.length)}</span>${pe?` <span class="rev">${pe} por revisar</span>`:''}</span><span class="imp">${din(suma(ok))}</span></button><button class="quita" data-quita="${esc(x.id)}" aria-label="Borrar ${esc(x.nombre)}">${ico('papelera')}</button></div>`}
@@ -71,9 +71,28 @@ function pintaHoja(){
       h+=`<p class="grupo"><span>${esc(diaLargo(d))}</span><span>${din(suma(ok.filter(x=>x.fecha===d)))}</span></p><button class="dia${c.length?'':' no'}" data-dia="${d}">${c.length?esc(c.map(i=>cliX(i).nombre).join(', ')):ico('mas')+'Añadir clientes visitados'}</button>`}h+=fila(g)}
   $('lista').innerHTML=h;$('vacio').hidden=l.length>0;
 }
+let desl=null;const BORRAR=ico('papelera')+'Borrar';
 function fila(g){const t=work.has(g.id)?'Leyendo el ticket…':g.tipo||(g.ok?'Sin tipo':'Ticket nuevo');
-  return `<button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="">`:`<i>${g.manual?ico('lapiz'):''}</i>`}<b>${esc(t)}</b><span class="imp">${g.total==null?'':din(g.total)}</span></button>`}
-$('lista').onclick=e=>{const d=e.target.closest('[data-dia]');if(d)return abreDia(d.dataset.dia);const b=e.target.closest('[data-id]');if(b)abrir(b.dataset.id)};
+  const s=g.id===desl;
+  return `<div class="desliza${s?' fuera':''}" data-desliza="${esc(g.id)}"><div class="tras"${s?'':' inert'}><button data-edita="${esc(g.id)}">${ico('lapiz')}Editar</button><button class="red" data-borra="${esc(g.id)}">${BORRAR}</button></div><button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="" draggable="false">`:`<i>${g.manual?ico('lapiz'):''}</i>`}<b>${esc(t)}</b><span class="imp">${g.total==null?'':din(g.total)}</span></button></div>`}
+$('lista').onclick=async e=>{const d=e.target.closest('[data-dia]');if(d)return abreDia(d.dataset.dia);
+  const x=e.target.closest('[data-borra]');if(x){if(x.dataset.seguro){await borraGasto(x.dataset.borra);desl=null;pinta()}else{x.dataset.seguro=1;x.textContent='¿Seguro?';setTimeout(()=>sueltaBorra(x),5000)}return}
+  const b=e.target.closest('[data-id],[data-edita]');if(!b)return;if(b.dataset.id&&b.dataset.id===desl)return desliza(null);desliza(null);abrir(b.dataset.id||b.dataset.edita)};
+/* deslizar un gasto: solo uno abierto a la vez; tocar en otro sitio lo cierra */
+const ANCHO=168; /* el mismo que .tras */
+let gesto=null,comeClic=false;
+const sueltaBorra=x=>{delete x.dataset.seguro;x.innerHTML=BORRAR};
+function desliza(id){desl=id;document.querySelectorAll('#lista .desliza').forEach(d=>{const s=d.dataset.desliza===id,x=d.querySelector('[data-borra]');d.classList.toggle('fuera',s);d.querySelector('.tras').inert=!s;if(!s&&x.dataset.seguro)sueltaBorra(x)})}
+addEventListener('pointerdown',e=>{if(!e.isPrimary)return;comeClic=false;gesto=null;const d=e.target.closest('#lista .desliza');
+  if(desl&&d?.dataset.desliza!==desl){comeClic=!!e.target.closest('#lista');desliza(null)}
+  if(d&&!e.button)gesto={d,b:d.querySelector('.fila'),id:e.pointerId,x:e.clientX,y:e.clientY,de:d.dataset.desliza===desl?-ANCHO:0,va:false}});
+addEventListener('pointermove',e=>{const g=gesto;if(!g||e.pointerId!==g.id)return;const x=e.clientX-g.x,y=e.clientY-g.y;
+  if(!g.va){if(Math.hypot(x,y)<8)return;if(Math.abs(y)>=Math.abs(x)){gesto=null;return}g.va=true;g.d.setPointerCapture(g.id);g.d.classList.add('mueve')}
+  g.en=Math.min(0,Math.max(-ANCHO,g.de+x));g.b.style.transform=`translateX(${g.en}px)`});
+const sueltaGesto=e=>{const g=gesto;if(!g||e.pointerId!==g.id)return;gesto=null;if(!g.va)return;g.d.classList.remove('mueve');g.b.style.transform='';comeClic=true;
+  const abre=e.type==='pointercancel'?g.de<0:g.en<(g.de?-ANCHO+50:-50);desliza(abre?g.d.dataset.desliza:null)};
+addEventListener('pointerup',e=>{sueltaGesto(e);setTimeout(()=>comeClic=false,300)});addEventListener('pointercancel',sueltaGesto);
+$('lista').addEventListener('click',e=>{if(comeClic){comeClic=false;e.stopPropagation()}},true);
 
 /* ================= hojas ================= */
 let hEd=null,hTocado=false;
@@ -244,8 +263,9 @@ f.oninput=e=>{const n=e.target.name;if(!n)return;tocados.add(n);if(n==='fecha'){
 f.onsubmit=async e=>{e.preventDefault();const id=abierto,v=Object.fromEntries(['tipo','fecha','hora','localidad','hoja','nota'].map(k=>[k,f.elements[k].value.trim()]));v.total=num(f.elements.total.value);
   const no=(t,k)=>{$('estado').textContent=t;f.elements[k].focus()};if(v.total==null)return no('Falta el total.','total');if(!v.tipo)return no('Elige el tipo de gasto.','tipo');if(!v.fecha)return no('Falta la fecha.','fecha');
   try{const g={...gastoDe(id),...v,ok:true,falta:[]};await ponGasto(g);if(cTocado)await guardaDia(v.fecha,cSel);aj.hoja=v.hoja;await guardaAj();$('dFicha').close();pinta()}catch{$('estado').textContent='No se ha guardado. Inténtalo otra vez.'}};
+async function borraGasto(id){await tx(['gastos','fotos'],'readwrite',([a,b])=>{a.delete(id);b.delete(id)});gastos.delete(id);aj.borrados=[...(aj.borrados||[]),id].slice(-3000);await guardaAj();sincPronto()}
 $('borrar').onclick=async()=>{if($('borrar').textContent==='Borrar'){$('borrar').textContent='¿Seguro? Borrar';setTimeout(()=>$('borrar').textContent='Borrar',4000);return}
-  const id=abierto;await tx(['gastos','fotos'],'readwrite',([a,b])=>{a.delete(id);b.delete(id)});gastos.delete(id);aj.borrados=[...(aj.borrados||[]),id].slice(-3000);await guardaAj();sincPronto();$('dFicha').close();pinta()};
+  await borraGasto(abierto);$('dFicha').close();pinta()};
 $('releer').onclick=()=>leer(abierto,true);
 /* recorte a mano */
 let corte=null,cual=-1;const svg=$('puntos'),im=$('foto');

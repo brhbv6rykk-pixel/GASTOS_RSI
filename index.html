@@ -54,13 +54,20 @@ main>.verde{padding:var(--arr) 16px 12px}
 .dia{display:block;width:100%;text-align:left;border:0;border-radius:0;padding:8px 16px;font-weight:400;font-size:15px;color:var(--mut);min-height:40px}
 .dia.no{display:flex;align-items:center;gap:8px;min-height:48px;font-weight:600;font-size:16px;color:var(--acc)}.dia .ico{width:20px;height:20px;stroke-width:2.5}
 .fila{position:relative;display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:center;width:100%;min-height:56px;text-align:left;border:0;border-radius:0;padding:8px 16px;font-weight:500;font-size:17px;color:var(--ink)}
-.fila+.fila::before{content:"";position:absolute;top:0;left:60px;right:0;border-top:1px solid var(--line)}
+.desliza+.desliza .fila::before{content:"";position:absolute;top:0;left:60px;right:0;border-top:1px solid var(--line)}
 .fila img,.fila i{width:32px;height:40px;border-radius:4px;background:var(--salvia);display:grid;place-items:center;object-fit:cover;object-position:top;color:var(--acc)}.fila i .ico{width:18px;height:18px}
 .fila b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.imp{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .rev{color:var(--redt);font-weight:600;font-size:15px}
 .vacio{padding:32px 16px;max-width:36ch}.vacio h2{font-size:24px;margin-bottom:8px}
 .hoja{display:flex;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line)}
 .hoja .fila{flex:1 1 200px;grid-template-columns:1fr auto;gap:2px 12px;padding:12px 0 12px 16px}.hoja .fila b{white-space:normal;font-weight:600}.hoja .fila .imp{align-self:start}.hoja .fila .rev{margin-left:8px}
+/* cada gasto se arrastra a la izquierda y deja ver Editar y Borrar */
+.desliza{position:relative;overflow:clip;background:var(--bg)}.desliza,.desliza *{touch-action:pan-y}
+.desliza .fila{background:var(--bg);outline-offset:-3px;transition:transform .2s ease-out;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.desliza .fila:active{background:var(--salvia)}
+.desliza.fuera .fila{transform:translateX(-168px)}.desliza.mueve .fila{transition:none}
+.tras{position:absolute;inset:0 0 0 auto;width:168px;display:grid;grid-template-columns:1fr 1fr}
+.tras button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px;border:0;border-radius:0;background:var(--verde2);color:#fff;font-size:15px;line-height:1.2;outline-offset:-4px}.tras button:active{background:#256860}.tras .red,.tras .red:active{background:var(--red)}.tras .ico{width:20px;height:20px}.tras :focus-visible{outline-color:#fff}
+@media(prefers-reduced-motion:reduce){.desliza .fila{transition:none}}
 /* al pedir el segundo toque, el botón baja a su propia línea */
 .hoja:has(.red) .fila{padding-right:16px}
 .quita{border-color:transparent;color:var(--mut);min-width:52px;padding:8px;display:grid;place-items:center;font-size:15px}.quita .ico{width:20px;height:20px}.quita.red{color:#fff;margin:0 16px 12px auto;padding-inline:14px}
