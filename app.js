@@ -272,7 +272,7 @@ const numC=v=>{const s=v.replace(/\s/g,'').replace(',','.');return /^\d*\.?\d+$|
 function monedaNueva(){const u=deHoja().filter(g=>g.ok).sort((a,b)=>b.creado-a.creado)[0],p=llano(hojas.get(aj.hoja)?.pais),m=u?u.moneda:PAISES.find(([x])=>x.test(p))?.[1];return m?{moneda:m}:{}}
 let aceptado=null,cFecha='';
 async function tablaCambio(){const g=await trae('ajustes','cambios');if(g&&Date.now()-g.cuando<36e5)return g;
-  try{const x=await fetch(CAMBIO_URL,{referrerPolicy:'no-referrer',credentials:'omit',signal:AbortSignal.timeout(10000)});if(!x.ok)throw new Error('cambio '+x.status);const {date,rates}=await x.json();if(!date||!rates)throw new Error('cambio');const t={id:'cambios',fecha:date,tipos:rates,cuando:Date.now()};await pon('ajustes',t);return t}
+  try{const x=await fetch(CAMBIO_URL,{cache:'no-cache',referrerPolicy:'no-referrer',credentials:'omit',signal:AbortSignal.timeout(10000)});if(!x.ok)throw new Error('cambio '+x.status);const {date,rates}=await x.json();if(!date||!rates)throw new Error('cambio');const t={id:'cambios',fecha:date,tipos:rates,cuando:Date.now()};await pon('ajustes',t);return t}
   catch(e){console.error(e);return g?{...g,vieja:true}:null}}
 function abreCambio(g){aceptado=g.ok&&g.moneda?{moneda:g.moneda,original:g.original,cambio:g.cambio,recargo:g.recargo,cambioFecha:g.cambioFecha,total:g.total}:null;cFecha='';
   const m=g.moneda||'EUR';if(!MONEDAS.includes(m))$('fMon').add(new Option(m));$('fMon').value=m;if(g.moneda)mete('total',g.original);
