@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='1.0.07';
+const APP_VERSION='1.0.08';
 /* ================= utilidades ================= */
 const $=i=>document.getElementById(i),f=$('f');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,6 +13,7 @@ const fechaES=s=>s?s.split('-').reverse().join('/'):'sin fecha';
 const diaLargo=s=>{const [a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})};
 const llano=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const ico=k=>`<svg class="ico" aria-hidden="true"><use href="#i-${k}"/></svg>`;
 const avisar=t=>{$('aviso').textContent=t||'';$('aviso').hidden=!t};
 const carga={},lib=u=>carga[u]||(carga[u]=new Promise((r,j)=>{const s=document.createElement('script');s.src=u;s.onload=r;s.onerror=()=>{delete carga[u];j(new Error('lib'))};document.head.append(s)}));
 document.querySelectorAll('[data-cierra]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
@@ -43,20 +44,20 @@ $('volver').onclick=()=>history.back();
 addEventListener('popstate',()=>{dentro=!!history.state?.hoja&&hojas.has(aj.hoja);avisar('');pinta();scrollTo(0,0)});
 function pinta(){
   if(!hojas.has(aj.hoja))dentro=false;
-  $('vHojas').hidden=$('barraHojas').hidden=dentro;$('vHoja').hidden=$('barraHoja').hidden=$('volver').hidden=!dentro;
+  $('vHojas').hidden=$('barraHojas').hidden=dentro;$('vHoja').hidden=$('barraHoja').hidden=$('volver').hidden=$('hojaCab').hidden=!dentro;
   if(dentro)pintaHoja();else pintaHojas();pintaCarpeta()}
 const ordenHojas=()=>[...hojas.values()].sort((a,b)=>b.mes.localeCompare(a.mes)||b.creado-a.creado);
 function pintaHojas(){let h='',y='';
   for(const x of ordenHojas()){if(x.mes.slice(0,4)!==y){y=x.mes.slice(0,4);h+=`<p class="grupo">${y}</p>`}
     const l=deHoja(x.id),ok=l.filter(g=>g.ok),pe=l.length-ok.length;
-    h+=`<div class="hoja"><button class="fila" data-hoja="${esc(x.id)}"><span><b>${esc(x.nombre)}</b><span class="mut">${nGastos(ok.length)}</span>${pe?` <span class="rev">${pe} por revisar</span>`:''}</span><span class="imp">${din(suma(ok))}</span></button><button class="quita" data-quita="${esc(x.id)}" aria-label="Borrar ${esc(x.nombre)}">Borrar</button></div>`}
+    h+=`<div class="hoja"><button class="fila" data-hoja="${esc(x.id)}"><span><b>${esc(x.nombre)}</b> <span class="mut">${nGastos(ok.length)}</span>${pe?` <span class="rev">${pe} por revisar</span>`:''}</span><span class="imp">${din(suma(ok))}</span></button><button class="quita" data-quita="${esc(x.id)}" aria-label="Borrar ${esc(x.nombre)}">${ico('papelera')}</button></div>`}
   $('listaHojas').innerHTML=h;$('sinHojas').hidden=hojas.size>0}
 const nGastos=n=>n===1?'1 gasto':n+' gastos';
 $('listaHojas').onclick=async e=>{const q=e.target.closest('[data-quita]');if(q){if(confirma(q,deHoja(q.dataset.quita).length)){await borraHoja(q.dataset.quita);pinta()}return}
   const b=e.target.closest('[data-hoja]');if(b)entraHoja(b.dataset.hoja)};
 /* borrar una hoja se lleva sus tickets y sus fotos: pide un segundo toque */
-function confirma(b,n){if(b.dataset.seguro)return true;b.dataset.seguro=1;b.textContent=n?`¿Seguro? Borrar con ${n===1?'su ticket':`sus ${n} tickets`}`:'¿Seguro? Borrar';b.classList.add('red');setTimeout(()=>sueltaBorrar(b),5000);return false}
-const sueltaBorrar=b=>{delete b.dataset.seguro;b.textContent='Borrar';b.classList.remove('red')};
+function confirma(b,n){if(b.dataset.seguro)return true;b.dataset.seguro=1;b.dataset.rot=b.getAttribute('aria-label')||'';b.removeAttribute('aria-label');b.textContent=n?`¿Seguro? Borrar con ${n===1?'su ticket':`sus ${n} tickets`}`:'¿Seguro? Borrar';b.classList.add('red');setTimeout(()=>sueltaBorrar(b),5000);return false}
+const sueltaBorrar=b=>{if(b.dataset.rot)b.setAttribute('aria-label',b.dataset.rot);delete b.dataset.seguro;if(b.classList.contains('quita'))b.innerHTML=ico('papelera');else b.textContent='Borrar';b.classList.remove('red')};
 async function borraHoja(id){const ids=deHoja(id).map(g=>g.id);
   await tx(['gastos','fotos','hojas'],'readwrite',([a,b,c])=>{ids.forEach(i=>{a.delete(i);b.delete(i)});c.delete(id)});
   ids.forEach(i=>gastos.delete(i));hojas.delete(id);aj.borrados=[...(aj.borrados||[]),...ids,id].slice(-3000);if(aj.hoja===id)aj.hoja=null;await guardaAj();sincPronto()}
@@ -67,11 +68,11 @@ function pintaHoja(){
   $('total').textContent=din(suma(ok));$('cuenta').textContent=nGastos(ok.length);
   let h='';if(pe.length)h+='<p class="grupo">Por revisar</p>'+pe.map(fila).join('');
   let d='';for(const g of ok.sort((a,b)=>orden(b,a))){if(g.fecha!==d){d=g.fecha;const c=cliDe(d);
-      h+=`<p class="grupo"><span>${esc(diaLargo(d))}</span><span>${din(suma(ok.filter(x=>x.fecha===d)))}</span></p><button class="dia${c.length?'':' no'}" data-dia="${d}">${c.length?esc(c.map(nomCli).join(', ')):'Añadir clientes visitados'}</button>`}h+=fila(g)}
+      h+=`<p class="grupo"><span>${esc(diaLargo(d))}</span><span>${din(suma(ok.filter(x=>x.fecha===d)))}</span></p><button class="dia${c.length?'':' no'}" data-dia="${d}">${c.length?esc(c.map(i=>cliX(i).nombre).join(', ')):ico('mas')+'Añadir clientes visitados'}</button>`}h+=fila(g)}
   $('lista').innerHTML=h;$('vacio').hidden=l.length>0;
 }
 function fila(g){const t=work.has(g.id)?'Leyendo el ticket…':g.tipo||(g.ok?'Sin tipo':'Ticket nuevo');
-  return `<button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="">`:`<i>${g.manual?'✎':''}</i>`}<b>${esc(t)}</b><span class="imp">${g.total==null?'':din(g.total)}</span></button>`}
+  return `<button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="">`:`<i>${g.manual?ico('lapiz'):''}</i>`}<b>${esc(t)}</b><span class="imp">${g.total==null?'':din(g.total)}</span></button>`}
 $('lista').onclick=e=>{const d=e.target.closest('[data-dia]');if(d)return abreDia(d.dataset.dia);const b=e.target.closest('[data-id]');if(b)abrir(b.dataset.id)};
 
 /* ================= hojas ================= */
@@ -90,7 +91,7 @@ $('borrarHoja').onclick=async()=>{if(!confirma($('borrarHoja'),deHoja(hEd.id).le
 
 /* ================= clientes de un día (uno o varios) ================= */
 function selector(cont,get,set){
-  cont.innerHTML=`<h3 style="margin:0">Clientes visitados</h3><p class="mut" data-t></p><div data-s></div><div data-b><input type="search" placeholder="Buscar nombre o referencia" aria-label="Buscar cliente" style="margin-top:10px"><div class="res" hidden></div></div>`;
+  cont.innerHTML=`<h3>Clientes visitados</h3><p class="mut" data-t></p><div data-s></div><div data-b><input type="search" placeholder="Buscar nombre o referencia" aria-label="Buscar cliente" style="margin-top:10px"><div class="res" hidden></div></div>`;
   const q=cont.querySelector('input'),res=cont.querySelector('.res');
   const p=()=>{const c=get();cont.querySelector('[data-s]').innerHTML=c.map((id,i)=>`<div class="chip"><span>${esc(nomCli(id))}</span><button type="button" data-x="${i}" aria-label="Quitar ${esc(nomCli(id))}">×</button></div>`).join('');cont.querySelector('[data-b]').hidden=!clientes.size;res.hidden=true;q.value=''};
   const busca=()=>{const t=llano(q.value).split(/\s+/).filter(Boolean),c=get(),usos={};dias.forEach(d=>d.clientes.forEach(i=>usos[i]=(usos[i]||0)+1));
@@ -104,7 +105,7 @@ let cSel=[],dSel=[],dFe='',cTocado=false;
 const verF=selector($('cliF'),()=>cSel,v=>{cSel=v;cTocado=true}),verD=selector($('cliD'),()=>dSel,v=>{dSel=v});
 const txtDia=fe=>fe?`Opcional, uno o varios. Valen para todos los tickets del ${fechaES(fe)}.`:'Opcional, uno o varios.';
 const guardaDia=async(fe,c)=>{const v={id:fe,clientes:c,mod:Date.now()};await pon('dias',v);dias.set(fe,v);sincPronto()};
-function abreDia(fe){dFe=fe;dSel=[...cliDe(fe)];$('diaT').textContent=fechaES(fe);verD(txtDia(fe));$('dDia').showModal()}
+function abreDia(fe){dFe=fe;dSel=[...cliDe(fe)];$('diaT').textContent=diaLargo(fe);verD(txtDia(fe));$('dDia').showModal()}
 $('guardarDia').onclick=async()=>{await guardaDia(dFe,dSel);$('dDia').close();pinta()};
 
 /* ================= imagen ================= */
@@ -266,10 +267,10 @@ async function comparte(...l){const files=l.map(x=>new File([x.data],x.filename,
   for(const {filename,data} of l){const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);await new Promise(r=>setTimeout(r,250))}}
 const elegidos=()=>deHoja().filter(g=>g.ok).sort(orden).map((g,i)=>({...g,n:i+1}));
 const quien=()=>[aj.nombre,aj.empresa].filter(Boolean).join(' · '),limpio=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w .-]/g,'').trim().replace(/\s+/g,'_')||'Hoja';
-$('abrirInforme').onclick=()=>{const l=elegidos(),p=deHoja().length-l.length,sc=new Set(l.map(g=>g.fecha).filter(d=>!cliDe(d).length)).size;$('resumen').textContent=`${hojas.get(aj.hoja).nombre}: ${l.length===1?'1 gasto':l.length+' gastos'}, ${din(suma(l))}`;
-  $('faltan').textContent=[p?(p===1?'Hay 1 ticket por revisar que no entra.':`Hay ${p} tickets por revisar que no entran.`):'',sc?(sc===1?'Hay 1 día sin clientes.':`Hay ${sc} días sin clientes.`):''].filter(Boolean).join(' ');$('xls').disabled=$('pdf').disabled=!l.length;$('estInf').textContent='';$('enviarInf').hidden=true;$('dInf').showModal()};
-async function sacar(fn){$('xls').disabled=$('pdf').disabled=true;$('enviarInf').hidden=true;$('estInf').textContent='Preparando el archivo…';
-  try{listoArch=await fn();if(await escribeEn('Informes/'+listoArch.filename,listoArch.data))listoArch.nota=(listoArch.nota||'')+'. Guardado en la carpeta, en Informes.';$('estInf').textContent='Listo: '+listoArch.filename+(listoArch.nota||'');$('enviarInf').hidden=false}catch(e){console.error(e);$('estInf').textContent='No se ha podido crear el archivo. Inténtalo otra vez.'}finally{$('xls').disabled=$('pdf').disabled=false}}
+$('abrirInforme').onclick=()=>{const l=elegidos(),p=deHoja().length-l.length,sc=new Set(l.map(g=>g.fecha).filter(d=>!cliDe(d).length)).size;$('infHoja').textContent=hojas.get(aj.hoja).nombre;$('infTotal').textContent=din(suma(l));$('infCuenta').textContent=nGastos(l.length);
+  $('faltan').textContent=[p?(p===1?'Hay 1 ticket por revisar que no entra.':`Hay ${p} tickets por revisar que no entran.`):'',sc?(sc===1?'Hay 1 día sin clientes.':`Hay ${sc} días sin clientes.`):''].filter(Boolean).join(' ');$('xls').disabled=$('pdf').disabled=!l.length;$('estInf').textContent='';$('estInf').classList.remove('listo');$('enviarInf').hidden=true;$('dInf').showModal()};
+async function sacar(fn){$('xls').disabled=$('pdf').disabled=true;$('enviarInf').hidden=true;$('estInf').classList.remove('listo');$('estInf').textContent='Preparando el archivo…';
+  try{listoArch=await fn();if(await escribeEn('Informes/'+listoArch.filename,listoArch.data))listoArch.nota=(listoArch.nota||'')+'. Guardado en la carpeta, en Informes.';$('estInf').textContent='Listo: '+listoArch.filename+(listoArch.nota||'');$('estInf').classList.add('listo');$('enviarInf').hidden=false}catch(e){console.error(e);$('estInf').textContent='No se ha podido crear el archivo. Inténtalo otra vez.'}finally{$('xls').disabled=$('pdf').disabled=false}}
 $('enviarInf').onclick=()=>comparte(listoArch).catch(e=>{if(e?.name!=='AbortError')$('estInf').textContent='No se ha podido compartir. Prepara el archivo otra vez.'});
 $('xls').onclick=()=>sacar(excel);$('pdf').onclick=()=>sacar(pdf);
 const cliX=id=>clientes.get(id)||cliViejos.get(id)||{codigo:'',nombre:id};
@@ -417,7 +418,7 @@ const guardaLote=async()=>{const l=lote,di=t=>{$('estCar').textContent=t;if(!$('
 $('carGuarda').onclick=guardaLote;
 
 function pintaCarpeta(){const n=pendientes().length;let t='',b='';
-  $('carElige').hidden=!DIRECTA;$('carElige').textContent=dir?'Cambiar de carpeta':'Elegir carpeta';$('carElige').classList.toggle('red',!dir);$('carLee').hidden=DIRECTA&&!dir;$('carLee').textContent=DIRECTA&&!dirListo?'Conectar la carpeta':'Leer la carpeta';$('carArch').hidden=DIRECTA;
+  $('carElige').hidden=!DIRECTA;$('carElige').textContent=dir?'Cambiar de carpeta':'Elegir carpeta';$('carElige').classList.toggle('pri',!dir);$('carLee').hidden=DIRECTA&&!dir;$('carLee').textContent=DIRECTA&&!dirListo?'Conectar la carpeta':'Leer la carpeta';$('carArch').hidden=DIRECTA;
   if(DIRECTA){if(!dir){t='Elige la carpeta donde se guarda todo.';b='Elegir carpeta'}else if(!dirListo){t=dirError||`Conecta la carpeta «${dir.name}» para guardar en ella.`;b='Conectar'}
     $('carEst').textContent=dirListo?`Carpeta «${dir.name}» conectada. ${n?`Guardando ${n} fotos…`:'Todo guardado.'}`:t}
   else{if(n){t=n===1?'Hay 1 foto sin guardar en tu carpeta.':`Hay ${n} fotos sin guardar en tu carpeta.`;b='Guardar'}else if(mesesTodos().some(mesPend)){t='Hay cambios sin guardar en tu carpeta.';b='Guardar'}

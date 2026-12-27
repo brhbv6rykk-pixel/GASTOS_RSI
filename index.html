@@ -9,100 +9,133 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.ocr.space; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mis gastos">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e0e0e">
+<meta name="theme-color" content="#0b3b36">
 <link rel="apple-touch-icon" href="icono-180.png">
 <link rel="icon" href="icono-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#0b0b0b,#f4f4f4);--mut:light-dark(#666,#a3a3a3);--line:light-dark(#d4d4d4,#3a3a3a);--soft:light-dark(#f3f3f3,#1c1c1c);--red:#e4002b;--verde:light-dark(#dcebcf,#2d4027);--redt:light-dark(#c80025,#ff6b80);--arr:env(safe-area-inset-top,0px);--aba:env(safe-area-inset-bottom,0px)}
+@font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1513);--ink:light-dark(#10201d,#eef4f1);--mut:light-dark(#435650,#a9bab4);--line:light-dark(#c5d3cd,#2c3d38);--campo:light-dark(#7c908a,#6d827b);--salvia:light-dark(#e1eee7,#1d2f2b);--verde:#0b3b36;--verde2:#1b514a;--acc:light-dark(#0b3b36,#a5dccb);--ama:#ffd21f;--red:#a3260f;--redt:light-dark(#a3260f,#ff9a85);--tit:Archivo,-apple-system,"Helvetica Neue",Arial,sans-serif;--arr:env(safe-area-inset-top,0px);--aba:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
-h1,h2,h3,p{margin:0}h1,h2,h3,.big{font-weight:800;line-height:1.08;letter-spacing:-.015em}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-family:var(--tit);font-weight:600;line-height:1.3}
 button,input,select,textarea{font:inherit;color:inherit}
-button{min-height:44px;border:1.5px solid var(--ink);background:transparent;padding:8px 14px;cursor:pointer;font-weight:600;border-radius:0}
+button{min-height:48px;border:1px solid var(--acc);background:transparent;color:var(--acc);padding:8px 14px;cursor:pointer;font-weight:600;border-radius:8px}
+button:active{background:var(--salvia)}
 button:disabled{opacity:.45}
-.red{background:var(--red);border-color:var(--red);color:#fff}.plain{border-color:transparent;padding-inline:8px}
-:focus-visible{outline:3px solid var(--redt);outline-offset:2px}
+.pri{background:var(--ama);border-color:var(--ama);color:#10201d}.pri:active{background:#e0b600}
+.red{background:var(--red);border-color:var(--red);color:#fff}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.verde :focus-visible,.barra :focus-visible,.cab :focus-visible,.pie :focus-visible{outline-color:#fff}
 [hidden]{display:none!important}
-.mut{color:var(--mut);font-size:14px}
-input,select,textarea{width:100%;height:48px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font-size:17px;border-radius:0;-webkit-appearance:none;appearance:none}
-textarea{height:80px;padding:10px;line-height:1.4}
-select{padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(-45deg,transparent 50%,var(--ink) 50%);background-size:6px 6px;background-position:right 16px center,right 10px center;background-repeat:no-repeat}
-label{display:grid;gap:3px;font-size:14px;color:var(--mut);align-content:start}
-main{max-width:720px;margin:auto;padding:calc(10px + var(--arr)) 16px calc(130px + var(--aba))}
-.top{display:flex;justify-content:space-between;align-items:center;border-top:8px solid var(--ink);padding-top:8px}.top h1{font-size:20px}
-.top{gap:8px}.top h1{flex:1;white-space:nowrap}.top button{font-size:15px;padding:8px 10px;white-space:nowrap}#volver{background:var(--verde)}@media(max-width:389px){.top h1{font-size:17px}.top button{font-size:14px;padding:8px}}#hojaNom{font-size:22px;margin-top:14px}
-#total{font-size:clamp(34px,10vw,56px);margin:6px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ico{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.mut{color:var(--mut);font-size:15px}
+input,select,textarea{width:100%;height:52px;border:1px solid var(--campo);background:var(--bg);color:var(--ink);padding:0 12px;font-size:17px;font-weight:500;border-radius:8px;-webkit-appearance:none;appearance:none}
+textarea{height:80px;padding:10px 12px;line-height:1.5}
+select{padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(-45deg,transparent 50%,var(--mut) 50%);background-size:6px 6px;background-position:right 18px center,right 12px center;background-repeat:no-repeat}
+label{display:grid;gap:4px;font-size:15px;color:var(--mut);align-content:start}
+main{max-width:720px;margin:auto;padding-bottom:calc(120px + var(--aba))}
+.verde{background:var(--verde);color:#fff}
+main>.verde{padding:var(--arr) 16px 12px}
+.top{display:flex;align-items:center;gap:16px;min-height:60px}.top h1{flex:1;font:600 17px/1.4 Inter,-apple-system,sans-serif;white-space:nowrap}
+.top button,.cab button{border-color:transparent;background:transparent;color:#fff;font-size:15px;padding:8px 0;white-space:nowrap}
+#hojaNom{font-size:20px;overflow-wrap:anywhere}
+.cifra{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 12px}
+.big{font:700 clamp(38px,13.3vw,52px)/1.16 var(--tit);font-variant-numeric:tabular-nums;white-space:nowrap}
+#hojaCab .acc{margin:8px 0 4px}#hojaCab .acc button{flex:1;background:var(--verde2);border-color:var(--verde2);color:#fff}#hojaCab .acc button:active{background:#256860}
 .acc{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
-.nota{background:var(--soft);padding:12px 14px;margin-top:14px}.nota button{margin-top:8px}
-.grupo{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-weight:700;margin:14px 0 0;padding-top:4px;border-top:2px solid var(--ink)}
-.dia{display:block;width:100%;text-align:left;border:0;padding:0 0 4px;font-weight:500;font-size:14px;color:var(--mut);min-height:36px;border-bottom:1px solid var(--line)}
-.dia.no{color:var(--redt)}
-.fila{display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);padding:3px 0;font-weight:400}
-.fila i{display:grid!important;place-items:center;font-style:normal;color:var(--mut)}.fila img,.fila i{width:32px;height:38px;object-fit:cover;object-position:top;background:var(--soft);display:block}
-.fila b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.imp{font-weight:700;font-variant-numeric:tabular-nums}
-.rev{color:var(--redt);font-weight:600;font-size:14px}
-.vacio{padding:32px 0;max-width:34ch}.vacio h2{font-size:26px;margin-bottom:8px}
-.barra{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(12px + var(--aba))}
-.barra div{max-width:688px;margin:auto;display:grid;grid-template-columns:1.8fr 1fr 1fr;gap:8px}
-.barra .una{grid-template-columns:1fr}.hoja{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;border-bottom:1px solid var(--line)}.hoja .fila b{white-space:normal}.hoja .fila{flex:1 1 200px;border:0;grid-template-columns:1fr auto;padding:12px 0}.quita{font-size:14px;border-color:var(--line);margin:6px 0}.quita.red{border-color:var(--red)}.otro{display:block;font-weight:400}
-.barra button{padding:8px 4px}.barra label{display:flex;align-items:center;justify-content:center;min-height:56px;font-weight:700;font-size:16px;color:var(--ink);cursor:pointer;border:1.5px solid var(--ink)}
-.barra label.red{color:#fff;border-color:var(--red);font-size:17px}.barra label:focus-within{outline:3px solid var(--redt);outline-offset:2px}
+.nota{padding:12px 16px;border-bottom:1px solid var(--line);font-size:15px}
+.fil{display:flex;align-items:center;gap:12px;padding-block:2px;min-height:52px}.fil span{flex:1}.fil .ico{color:var(--acc)}
+.fil button{border-color:transparent;padding:8px 0;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+.grupo{position:sticky;top:var(--arr);z-index:2;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:6px 16px;background:var(--salvia);font:600 17px/1.4 var(--tit);font-variant-numeric:tabular-nums}
+.grupo span:first-child::first-letter,.may::first-letter{text-transform:uppercase}.grupo span+span{white-space:nowrap}
+.dia{display:block;width:100%;text-align:left;border:0;border-radius:0;padding:8px 16px;font-weight:400;font-size:15px;color:var(--mut);min-height:40px}
+.dia.no{display:flex;align-items:center;gap:8px;min-height:48px;font-weight:600;font-size:16px;color:var(--acc)}.dia .ico{width:20px;height:20px;stroke-width:2.5}
+.fila{position:relative;display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:center;width:100%;min-height:56px;text-align:left;border:0;border-radius:0;padding:8px 16px;font-weight:500;font-size:17px;color:var(--ink)}
+.fila+.fila::before{content:"";position:absolute;top:0;left:60px;right:0;border-top:1px solid var(--line)}
+.fila img,.fila i{width:32px;height:40px;border-radius:4px;background:var(--salvia);display:grid;place-items:center;object-fit:cover;object-position:top;color:var(--acc)}.fila i .ico{width:18px;height:18px}
+.fila b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.imp{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rev{color:var(--redt);font-weight:600;font-size:15px}
+.vacio{padding:32px 16px;max-width:36ch}.vacio h2{font-size:24px;margin-bottom:8px}
+.hoja{display:flex;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line)}
+.hoja .fila{flex:1 1 200px;grid-template-columns:1fr auto;gap:2px 12px;padding:12px 0 12px 16px}.hoja .fila b{white-space:normal;font-weight:600}.hoja .fila .imp{align-self:start}.hoja .fila .rev{margin-left:8px}
+/* al pedir el segundo toque, el botón baja a su propia línea */
+.hoja:has(.red) .fila{padding-right:16px}
+.quita{border-color:transparent;color:var(--mut);min-width:52px;padding:8px;display:grid;place-items:center;font-size:15px}.quita .ico{width:20px;height:20px}.quita.red{color:#fff;margin:0 16px 12px auto;padding-inline:14px}
+.barra{position:fixed;inset:auto 0 0;z-index:3;background:var(--verde);padding:12px 16px calc(16px + var(--aba))}
+.barra div{max-width:688px;margin:auto;display:grid;grid-template-columns:1fr 80px 80px;gap:8px}.barra .una{grid-template-columns:1fr}
+.barra button,.barra label{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:64px;padding:6px 4px;border:0;border-radius:8px;background:var(--verde2);color:#fff;font-weight:500;font-size:15px;line-height:1.2;text-align:center;cursor:pointer}
+.barra label:active,.barra button:active{background:#256860}
+.barra .pri{flex-direction:row;gap:8px;background:var(--ama);color:#10201d;font-size:17px;font-weight:700}.barra .pri:active{background:#e0b600}.barra .pri .ico{width:24px;height:24px}
+.barra label:focus-within{outline:3px solid #fff;outline-offset:2px}
+@media(max-width:374px){.barra div{grid-template-columns:1fr 68px 68px;gap:6px}.barra .pri{font-size:16px;gap:6px}.top{gap:12px}}
 .fich{position:absolute;opacity:0;width:1px;height:1px;padding:0}
-dialog{width:100%;max-width:720px;height:100%;max-height:100%;margin:0 auto;border:0;padding:0;background:var(--bg);color:var(--ink);overflow-y:auto;overscroll-behavior:contain}
+dialog{width:100%;max-width:720px;height:100%;max-height:100%;margin:0 auto;border:0;padding:0;background:var(--bg);color:var(--ink);overflow-y:auto;overscroll-behavior:contain;scroll-padding:calc(80px + var(--arr)) 0 calc(110px + var(--aba))}
+dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:#000a}
-.cab{position:sticky;top:0;z-index:3;background:var(--bg);display:flex;align-items:center;gap:8px;padding:calc(6px + var(--arr)) 12px 6px;border-bottom:2px solid var(--ink)}.cab h2{font-size:19px;flex:1}
-.cuerpo{padding:16px 16px calc(50px + var(--aba))}.cuerpo h3{font-size:19px;margin:30px 0 6px}
-#marco{position:relative;background:var(--soft);display:grid;place-items:center;min-height:110px}
-#marco img{display:block;max-width:100%;max-height:46vh}#marco.corte img{max-height:62vh}
+.cab{position:sticky;top:0;z-index:3;flex:none;background:var(--verde);color:#fff;display:flex;align-items:center;gap:16px;min-height:calc(60px + var(--arr));padding:var(--arr) 16px 0}.cab h2{font-size:20px;flex:1}.cab .red{background:var(--red);padding-inline:10px;white-space:normal;font-size:14px;line-height:1.2;max-width:46%}
+.cuerpo{flex:1 0 auto;padding:16px 16px 28px}
+.cuerpo h3{font-size:17px;background:var(--salvia);margin:28px -16px 12px;padding:10px 16px}
+.pie{position:sticky;bottom:0;z-index:3;flex:none;background:var(--verde);padding:12px 16px calc(16px + var(--aba))}.pie:has(>[hidden]){display:none}
+.gr{min-height:64px;font-size:17px;width:100%}
+#marco{position:relative;background:var(--salvia);display:grid;place-items:center;min-height:110px;margin:-16px -16px 0;padding:12px 16px}
+#marco img{display:block;max-width:100%;max-height:34vh}#marco.corte img{max-height:58vh}
 #marco svg{position:absolute;overflow:visible;touch-action:none}
 #marco polygon{fill:#e4002b22;stroke:#e4002b;stroke-width:2}#marco circle{fill:#e4002b;fill-opacity:.35;stroke:#fff;stroke-width:3}
-.est{min-height:24px;margin:8px 0;font-weight:600}
-.rej{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 10px}
+#ticketAcc{background:var(--salvia);margin:0 -16px 12px;padding:0 16px 12px}#ticketAcc button{flex:1;background:var(--bg)}#ticketAcc .pri{background:var(--ama)}#marco[hidden]+#ticketAcc{display:none}
+.est{margin:8px 0;font-weight:600}.est:empty{display:none}
+.listo{display:flex;gap:12px;align-items:center;background:var(--salvia);border-radius:8px;padding:12px;overflow-wrap:anywhere}.listo::before{content:"✓";font-size:20px;color:var(--acc)}
+.rej{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px 12px}
+p+.rej,#carMeses{margin-top:12px}
 .w6{grid-column:span 6}.w3{grid-column:span 3}
-.tot input{height:62px;font-size:30px;font-weight:800;border-color:var(--ink);color:var(--ink)}
-.gr{min-height:56px;font-size:18px;width:100%}
-#dudas{grid-column:1/-1;background:var(--soft);padding:10px 12px;white-space:pre-line}
-.cli{border-top:2px solid var(--ink);padding-top:10px;margin-top:4px}
-.chip{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1.5px solid var(--ink);padding:0 0 0 12px;margin-top:8px;color:var(--ink);font-size:16px}.chip span{padding:6px 0}.chip button{border:0;min-width:48px;font-size:20px}
-.res{max-height:270px;overflow-y:auto;border:1.5px solid var(--line);border-top:0}.res button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);font-weight:500}
-.dos{display:grid;gap:10px;margin:16px 0}.dos button{min-height:58px;font-size:17px}
+.tot input{height:68px;font:700 34px/1 var(--tit);border:2px solid var(--acc)}
+#dudas{grid-column:1/-1;background:var(--salvia);border-radius:8px;padding:10px 12px;white-space:pre-line}
+.cli h3{margin-top:4px}#cliD h3{margin-top:-16px}
+.chip{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);margin-top:4px;color:var(--ink);font-size:17px;font-weight:500}.chip span{padding:6px 0}.chip button{border:0;min-width:48px;font-size:22px;color:var(--mut)}
+.res{max-height:270px;overflow-y:auto;border:1px solid var(--campo);border-radius:8px;margin-top:4px}.res button{display:block;width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid var(--line);font-weight:500;color:var(--ink)}.res button:last-child{border-bottom:0}.otro{display:block;font-weight:400}
+#dAj .cuerpo{padding-top:0;padding-bottom:calc(40px + var(--aba))}#dAj h3:first-child{margin-top:0}#dAj .acc button,#dAj .rej button{flex:1 1 40%}
+.dos{display:grid;gap:12px;margin:20px 0}.dos button{min-height:60px}
+#infCab{padding:4px 16px 14px}#infCab h3{all:unset;display:block;font:600 17px/1.4 var(--tit)}
 </style>
 </head>
 <body>
+<svg hidden aria-hidden="true"><symbol id="i-carpeta" viewBox="0 0 24 24"><path d="M3 6a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol><symbol id="i-camara" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/></symbol><symbol id="i-galeria" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1"/><path d="M4 18l5-5 3 3 4-5 5 6"/></symbol><symbol id="i-lapiz" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol><symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-papelera" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol></svg>
 <main>
+  <div class="verde">
   <div class="top"><h1>Mis gastos</h1><button id="volver" hidden>Hojas de gastos</button><button id="abrirAjustes">Ajustes</button></div>
+  <div id="hojaCab" hidden>
+    <h2 id="hojaNom"></h2>
+    <div class="cifra"><p id="total" class="big">0,00 €</p><p id="cuenta"></p></div>
+    <div class="acc"><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar hoja</button></div>
+  </div>
+  </div>
   <div id="instala" class="nota" hidden><b>Instálala antes de empezar.</b><br>iPhone: en Safari, Compartir y «Añadir a pantalla de inicio». Android: en Chrome, menú ⋮ e «Instalar aplicación». Después, ábrela siempre desde el icono.</div>
-  <div id="nueva" class="nota" hidden>Hay una versión nueva de la app.<br><button id="actualizar">Actualizar</button></div>
-  <div id="carAviso" class="nota" hidden><span id="carTxt"></span><br><button id="carBoton"></button></div>
+  <div id="nueva" class="nota fil" hidden><span>Hay una versión nueva de la app.</span><button id="actualizar">Actualizar</button></div>
+  <div id="carAviso" class="nota fil" hidden><svg class="ico" aria-hidden="true"><use href="#i-carpeta"/></svg><span id="carTxt"></span><button id="carBoton"></button></div>
   <p id="aviso" class="nota" role="status" hidden></p>
   <section id="vHojas" hidden>
     <div id="listaHojas"></div>
     <div id="sinHojas" class="vacio" hidden><h2>Crea tu primera hoja de gastos</h2><p class="mut">Una por mes, nacional o internacional. Después entra en ella y haz las fotos de los tickets.</p></div>
   </section>
   <section id="vHoja" hidden>
-  <h2 id="hojaNom"></h2>
-  <p id="total" class="big">0,00 €</p>
-  <p id="cuenta" class="mut"></p>
-  <div class="acc"><button id="abrirInforme">Excel y PDF</button><button id="editarHoja">Editar hoja</button></div>
   <div id="lista"></div>
   <div id="vacio" class="vacio" hidden><h2>Haz la foto al primer ticket</h2><p class="mut">Que se vea entero, recto y con buena luz. Queda guardado en el móvil en cuanto haces la foto.</p></div>
   </section>
 </main>
-<div class="barra" id="barraHojas" hidden><div class="una"><button id="nuevaHoja" class="red gr">Nueva hoja de gastos</button></div></div>
+<div class="barra" id="barraHojas" hidden><div class="una"><button id="nuevaHoja" class="pri"><svg class="ico" aria-hidden="true"><use href="#i-mas"/></svg>Nueva hoja de gastos</button></div></div>
 <div class="barra" id="barraHoja" hidden><div>
-  <label class="red">Foto del ticket<input class="fich" id="camara" type="file" accept="image/*" capture="environment"></label>
-  <label>Galería<input class="fich" id="galeria" type="file" accept="image/*" multiple></label>
-  <button id="aMano">A mano</button>
+  <label class="pri"><svg class="ico" aria-hidden="true"><use href="#i-camara"/></svg>Foto del ticket<input class="fich" id="camara" type="file" accept="image/*" capture="environment"></label>
+  <label><svg class="ico" aria-hidden="true"><use href="#i-galeria"/></svg>Galería<input class="fich" id="galeria" type="file" accept="image/*" multiple></label>
+  <button id="aMano"><svg class="ico" aria-hidden="true"><use href="#i-lapiz"/></svg>A mano</button>
 </div></div>
 
 <dialog id="dFicha" aria-labelledby="fichaT">
-  <div class="cab"><button class="plain" data-cierra>Cerrar</button><h2 id="fichaT">Revisar ticket</h2><button class="plain" id="borrar">Borrar</button></div>
+  <div class="cab"><button data-cierra>Cerrar</button><h2 id="fichaT">Revisar ticket</h2><button id="borrar">Borrar</button></div>
   <div class="cuerpo">
     <div id="marco"><img id="foto" alt="Foto del ticket"><svg id="puntos" hidden><polygon/><circle r="17"/><circle r="17"/><circle r="17"/><circle r="17"/></svg></div>
-    <div class="acc"><button id="recortar">Ajustar recorte</button><button id="aplicar" class="red" hidden>Aplicar recorte</button><button id="entera" hidden>Foto entera</button><button id="releer">Leer otra vez</button></div>
+    <div class="acc" id="ticketAcc"><button id="recortar">Ajustar recorte</button><button id="aplicar" class="pri" hidden>Aplicar recorte</button><button id="entera" hidden>Foto entera</button><button id="releer">Leer otra vez</button></div>
     <p id="estado" class="est" role="status"></p>
     <form id="f" class="rej" autocomplete="off">
       <p id="dudas" hidden></p>
@@ -115,40 +148,44 @@ dialog::backdrop{background:#000a}
       <label class="w6">Hoja de gastos<select id="fHoja" name="hoja"></select></label>
       <label class="w6">Nota (opcional)<input id="fNota" name="nota"></label>
       <div class="w6 cli" id="cliF"></div>
-      <button class="red gr w6" type="submit" id="guardar">Guardar gasto</button>
     </form>
   </div>
+  <div class="pie"><button class="pri gr" type="submit" form="f" id="guardar">Guardar gasto</button></div>
 </dialog>
 
 <dialog id="dDia" aria-labelledby="diaT">
-  <div class="cab"><button class="plain" data-cierra>Cerrar</button><h2 id="diaT">Clientes del día</h2></div>
-  <div class="cuerpo"><div id="cliD"></div><button class="red gr" id="guardarDia" style="margin-top:18px">Guardar</button></div>
+  <div class="cab"><button data-cierra>Cerrar</button><h2 id="diaT" class="may">Clientes del día</h2></div>
+  <div class="cuerpo"><div id="cliD"></div></div>
+  <div class="pie"><button class="pri gr" id="guardarDia">Guardar</button></div>
 </dialog>
 
 <dialog id="dHoja" aria-labelledby="hojaT">
-  <div class="cab"><button class="plain" data-cierra>Cerrar</button><h2 id="hojaT">Nueva hoja de gastos</h2><button class="plain" id="borrarHoja">Borrar</button></div>
+  <div class="cab"><button data-cierra>Cerrar</button><h2 id="hojaT">Nueva hoja de gastos</h2><button id="borrarHoja">Borrar</button></div>
   <div class="cuerpo"><form id="fh" class="rej" autocomplete="off">
     <label class="w3">Año y mes<input id="hMes" type="month"></label>
     <label class="w3">Tipo<select id="hAmb"></select></label>
     <label class="w6" id="filaPais">País (opcional)<input id="hPais"></label>
     <label class="w6">Nombre de la hoja<input id="hNom"></label>
-    <button class="red gr w6" type="submit">Guardar hoja</button><p id="estH" class="est w6" role="status"></p></form></div>
+    <p id="estH" class="est w6" role="status"></p></form></div>
+  <div class="pie"><button class="pri gr" type="submit" form="fh">Guardar hoja</button></div>
 </dialog>
 
 <dialog id="dInf" aria-labelledby="infT">
-  <div class="cab"><button class="plain" data-cierra>Cerrar</button><h2 id="infT">Excel y PDF</h2></div>
-  <div class="cuerpo"><p id="resumen" style="font-size:18px;font-weight:700"></p><p id="faltan" class="rev"></p>
+  <div class="cab"><button data-cierra>Cerrar</button><h2 id="infT">Excel y PDF</h2></div>
+  <div id="infCab" class="verde"><h3 id="infHoja"></h3><div class="cifra"><p id="infTotal" class="big"></p><p id="infCuenta"></p></div></div>
+  <div class="cuerpo"><p id="faltan" class="rev"></p>
     <label style="margin-top:14px">Tamaño de los tickets en el A4<select id="cols"><option value="3">Normal: 3 por fila</option><option value="2">Grande: 2 por fila</option><option value="4">Pequeño: 4 por fila</option></select></label>
     <div class="dos"><button id="xls">Preparar Excel</button><button id="pdf">Preparar PDF con los tickets</button></div>
-    <p id="estInf" class="est" role="status"></p><button id="enviarInf" class="red gr" hidden>Guardar o enviar</button></div>
+    <p id="estInf" class="est" role="status"></p></div>
+  <div class="pie"><button id="enviarInf" class="pri gr" hidden>Guardar o enviar</button></div>
 </dialog>
 
 <dialog id="dAj" aria-labelledby="ajT">
-  <div class="cab"><button class="plain" data-cierra>Cerrar</button><h2 id="ajT">Ajustes</h2></div>
+  <div class="cab"><button data-cierra>Cerrar</button><h2 id="ajT">Ajustes</h2></div>
   <div class="cuerpo">
-    <h3 style="margin-top:0">Carpeta</h3><p class="mut" id="carEst"></p>
-    <div class="acc"><button id="carElige" class="red" hidden>Elegir carpeta</button><button id="carLee">Leer la carpeta</button><button id="carArch">Elegir archivos sueltos</button></div>
-    <div id="carMeses" hidden><label>Mes<select id="carMes"></select></label><div class="dos"><button id="carGuarda" class="red">Guardar</button></div></div>
+    <h3>Carpeta</h3><p class="mut" id="carEst"></p>
+    <div class="acc"><button id="carElige" class="pri" hidden>Elegir carpeta</button><button id="carLee">Leer la carpeta</button><button id="carArch">Elegir archivos sueltos</button></div>
+    <div id="carMeses" hidden><label>Mes<select id="carMes"></select></label><div class="dos"><button id="carGuarda" class="pri">Guardar</button></div></div>
     <input class="fich" id="fCarpeta" type="file" webkitdirectory multiple><input class="fich" id="fSueltos" type="file" multiple>
     <p id="estCar" class="est" role="status"></p>
     <h3>Clientes</h3><p class="mut" id="cliEst"></p><p class="mut">Se leen de dos Excel de la carpeta: «CLIENTES» y «POTENCIALES», con la referencia y el nombre de cada uno.</p>
