@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='1.0.12';
+const APP_VERSION='1.0.13';
 /* ================= utilidades ================= */
 const $=i=>document.getElementById(i),f=$('f');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -75,9 +75,10 @@ function pintaHoja(){
 let desl=null;const BORRAR=ico('papelera')+'Borrar';
 function fila(g){const t=work.has(g.id)?'Leyendo el ticket…':g.tipo||(g.ok?'Sin tipo':'Ticket nuevo');
   const s=g.id===desl;
-  return `<div class="desliza${s?' fuera':''}" data-desliza="${esc(g.id)}"><div class="tras"${s?'':' inert'}><button data-edita="${esc(g.id)}">${ico('lapiz')}Editar</button><button class="red" data-borra="${esc(g.id)}">${BORRAR}</button></div><button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="" draggable="false">`:`<i>${g.manual?ico('lapiz'):''}</i>`}<b>${esc(t)}</b><span class="imp">${g.total==null?'':din(g.total)}${g.moneda&&g.original!=null?`<small>${enMoneda(g.original,g.moneda)}</small>`:''}</span></button>${sinFoto(g)?`<button class="saca" data-saca="${esc(g.id)}" aria-label="Sacar foto: ${esc(t)} ${g.total==null?'':din(g.total)}"><span>${ico('camara')}</span></button>`:''}</div>`}
+  return `<div class="desliza${s?' fuera':''}" data-desliza="${esc(g.id)}"><div class="tras"${s?'':' inert'}><button data-edita="${esc(g.id)}">${ico('lapiz')}Editar</button><button class="red" data-borra="${esc(g.id)}">${BORRAR}</button></div><button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="" draggable="false">`:`<i>${sinTicket(g)?ico('sin').replace('ico','ico sin'):g.manual?ico('lapiz'):''}</i>`}<b>${esc(t)}${sinTicket(g)?'<small>Sin recibo</small>':''}</b><span class="imp">${g.total==null?'':din(g.total)}${g.moneda&&g.original!=null?`<small>${enMoneda(g.original,g.moneda)}</small>`:''}</span></button>${sinFoto(g)?`<button class="saca" data-saca="${esc(g.id)}" aria-label="Sacar foto: ${esc(t)} ${g.total==null?'':din(g.total)}"><span>${ico('camara')}</span></button>`:''}${g.manual&&sinFoto(g)?`<button class="sinr" data-sinr="${esc(g.id)}" aria-label="Sin recibo: ${esc(t)} ${g.total==null?'':din(g.total)}">${ico('sin')}Sin recibo</button>`:''}</div>`}
 $('lista').onclick=async e=>{const d=e.target.closest('[data-dia]');if(d)return abreDia(d.dataset.dia);
   const x=e.target.closest('[data-borra]');if(x){if(x.dataset.seguro){await borraGasto(x.dataset.borra);desl=null;pinta()}else{x.dataset.seguro=1;x.textContent='¿Seguro?';setTimeout(()=>sueltaBorra(x),5000)}return}
+  const r=e.target.closest('[data-sinr]');if(r){desliza(null);const g=gastos.get(r.dataset.sinr);if(g?.manual){try{await ponGasto({...g,sinTicket:true});pinta()}catch{avisar('No se ha guardado. Inténtalo otra vez.')}}return}
   const c=e.target.closest('[data-saca]');if(c){desliza(null);return pideFoto(c.dataset.saca,'camLista')}
   const b=e.target.closest('[data-id],[data-edita]');if(!b)return;if(b.dataset.id&&b.dataset.id===desl)return desliza(null);desliza(null);abrir(b.dataset.id||b.dataset.edita)};
 /* deslizar un gasto: solo uno abierto a la vez; tocar en otro sitio lo cierra */
@@ -87,7 +88,7 @@ const sueltaBorra=x=>{delete x.dataset.seguro;x.innerHTML=BORRAR};
 function desliza(id){desl=id;document.querySelectorAll('#lista .desliza').forEach(d=>{const s=d.dataset.desliza===id,x=d.querySelector('[data-borra]');d.classList.toggle('fuera',s);d.querySelector('.tras').inert=!s;if(!s&&x.dataset.seguro)sueltaBorra(x)})}
 addEventListener('pointerdown',e=>{if(!e.isPrimary)return;comeClic=false;gesto=null;const d=e.target.closest('#lista .desliza');
   if(desl&&d?.dataset.desliza!==desl){comeClic=!!e.target.closest('#lista');desliza(null)}
-  if(d&&!e.button)gesto={d,b:d.querySelectorAll('.fila,.saca'),id:e.pointerId,x:e.clientX,y:e.clientY,de:d.dataset.desliza===desl?-ANCHO:0,va:false}});
+  if(d&&!e.button)gesto={d,b:d.querySelectorAll('.fila,.saca,.sinr'),id:e.pointerId,x:e.clientX,y:e.clientY,de:d.dataset.desliza===desl?-ANCHO:0,va:false}});
 addEventListener('pointermove',e=>{const g=gesto;if(!g||e.pointerId!==g.id)return;const x=e.clientX-g.x,y=e.clientY-g.y;
   if(!g.va){if(Math.hypot(x,y)<8)return;if(Math.abs(y)>=Math.abs(x)){gesto=null;return}g.va=true;g.d.setPointerCapture(g.id);g.d.classList.add('mueve')}
   g.en=Math.min(0,Math.max(-ANCHO,g.de+x));g.b.forEach(b=>b.style.transform=`translateX(${g.en}px)`)});
@@ -248,13 +249,15 @@ async function entrar(files){avisar('');const l=[...files];
     catch(e){console.error(e);avisar(errorFoto(e))}}}
 for(const i of ['camara','galeria'])$(i).onchange=e=>{const l=[...e.target.files];e.target.value='';entrar(l)};
 /* foto para un gasto que no la tiene: hecho a mano, o leído de la carpeta sin ella */
-const sinFoto=g=>gastos.has(g.id)&&(!!g.manual||noFoto.has(g.id));
+/* gasto del que no hay recibo (un taxi, por ejemplo): no se le pide foto */
+const sinTicket=g=>!!g.manual&&!!g.sinTicket;
+const sinFoto=g=>gastos.has(g.id)&&!sinTicket(g)&&(!!g.manual||noFoto.has(g.id));
 let fotoPara=null;const pideFoto=(id,cam)=>{fotoPara=id;$(cam).click()};
 for(const i of ['camLista','camFicha'])$(i).onchange=e=>{const a=e.target.files[0];e.target.value='';if(a&&fotoPara)anadeFoto(fotoPara,a)};
 $('sacaFoto').onclick=()=>pideFoto(abierto,'camFicha');
 /* va en la misma cola que la lectura de la carpeta, para que no se pisen */
 async function anadeFoto(id,file){const di=t=>{if(abierto===id)$('estado').textContent=t;else avisar(t)};let g;avisar('');di('Guardando la foto…');
-  await enSerie(async()=>{try{const c=await aLienzo(file,2200),orig=await buf(c,.8),y=gastos.get(id);if(!y)return;const {manual,...n}={...y,mod:Date.now()};
+  await enSerie(async()=>{try{const c=await aLienzo(file,2200),orig=await buf(c,.8),y=gastos.get(id);if(!y)return;const {manual,sinTicket:_,...n}={...y,mod:Date.now()};
       hecho.nuevas[id]=1;await tx(['gastos','fotos','ajustes'],'readwrite',([a,b,h])=>{a.put(n);b.put({id,orig});h.put(hecho)});gastos.set(id,n);noFoto.delete(id);guardaMem(id,c);sincPronto();g=n}
     catch(e){console.error(e);delete hecho.nuevas[id];di(errorFoto(e))}});
   if(!g)return;avisar('');pinta();if(abierto===id){fichaFoto(g);const v=await trae('fotos',id);if(abierto===id&&v)verFoto(v.orig)}else if(!document.querySelector('dialog[open]'))abrir(id);leer(id,false,g.ok)}
@@ -304,9 +307,10 @@ function comprobar(fa){if(fa)faltan=fa;const a=[],t=num(f.elements.total.value),
 let borrador=null;
 const gastoDe=id=>gastos.get(id)||(borrador?.id===id?borrador:undefined);
 $('aMano').onclick=()=>{avisar('');borrador={id:nid(),hoja:aj.hoja,creado:Date.now(),ok:false,manual:true,total:null,fecha:hoy(),hora:'',localidad:'',tipo:'',nota:'',falta:[],...monedaNueva()};abrir(borrador.id)};
-const fichaFoto=g=>{const no=!!g.manual||noFoto.has(g.id);$('marco').hidden=$('recortar').hidden=$('releer').hidden=no;$('sacaFoto').hidden=!sinFoto(g)};
+const fichaFoto=g=>{const no=!!g.manual||noFoto.has(g.id);$('marco').hidden=$('recortar').hidden=$('releer').hidden=no;$('sacaFoto').hidden=!sinFoto(g);$('filaSin').hidden=!g.manual;$('fSin').checked=sinTicket(g)};
+$('fSin').onchange=()=>{const g=gastoDe(abierto);if(g)$('sacaFoto').hidden=!sinFoto({...g,sinTicket:$('fSin').checked})};
 async function abrir(id){const g=gastoDe(id);if(!g)return;abierto=id;tocados=new Set;cTocado=false;verCorte(null);
-  $('fichaT').textContent=g.ok?'Gasto':g.manual?'Ticket a mano':'Revisar ticket';const sf=!g.manual&&noFoto.has(id);fichaFoto(g);$('borrar').hidden=!gastos.has(id);$('guardar').textContent=g.ok?'Guardar cambios':'Guardar gasto';$('borrar').textContent='Borrar';$('releer').disabled=$('recortar').disabled=work.has(id);$('estado').textContent=work.has(id)?'Leyendo el ticket…':sf?'Falta la foto de este ticket. Sácala ahora o vuelve a leer la carpeta con las fotos guardadas en ella.':'';
+  $('fichaT').textContent=g.ok?'Gasto':g.manual?'Ticket manual':'Revisar ticket';const sf=!g.manual&&noFoto.has(id);fichaFoto(g);$('borrar').hidden=!gastos.has(id);$('guardar').textContent=g.ok?'Guardar cambios':'Guardar gasto';$('borrar').textContent='Borrar';$('releer').disabled=$('recortar').disabled=work.has(id);$('estado').textContent=work.has(id)?'Leyendo el ticket…':sf?'Falta la foto de este ticket. Sácala ahora o vuelve a leer la carpeta con las fotos guardadas en ella.':'';
   const ts=[...new Set([...aj.tipos,g.tipo].filter(Boolean))];$('fTipo').innerHTML='<option value="">Elige…</option>'+ts.map(t=>`<option>${esc(t)}</option>`).join('');
   $('fHoja').innerHTML=[...hojas.values()].map(h=>`<option value="${esc(h.id)}">${esc(h.nombre)}</option>`).join('');
   $('locs').innerHTML=[...new Set([...gastos.values()].map(x=>x.localidad).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
@@ -317,7 +321,7 @@ f.oninput=e=>{const n=e.target.name;if(!n)return;tocados.add(n);if(n==='fecha'){
 f.onsubmit=async e=>{e.preventDefault();const id=abierto,v=Object.fromEntries(['tipo','fecha','hora','localidad','hoja','nota'].map(k=>[k,f.elements[k].value.trim()]));v.total=num(f.elements.total.value);
   const no=(t,k)=>{$('estado').textContent=t;f.elements[k].focus()};if(v.total==null)return no('Falta el total.','total');if(!v.tipo)return no('Elige el tipo de gasto.','tipo');if(!v.fecha)return no('Falta la fecha.','fecha');
   const mon=f.elements.moneda.value,ext=mon==='EUR'?null:aceptadoYa();if(mon!=='EUR'&&!ext)return no('Acepta el cambio a euros antes de guardar.','cambio');
-  try{const {moneda,original,cambio,recargo,cambioFecha,...y}=gastoDe(id),g={...y,...v,...ext,ok:true,falta:[]};await ponGasto(g);if(cTocado)await guardaDia(v.fecha,cSel);aj.hoja=v.hoja;await guardaAj();$('dFicha').close();pinta()}catch{$('estado').textContent='No se ha guardado. Inténtalo otra vez.'}};
+  try{const {moneda,original,cambio,recargo,cambioFecha,sinTicket:_,...y}=gastoDe(id),g={...y,...v,...ext,...(y.manual&&$('fSin').checked?{sinTicket:true}:{}),ok:true,falta:[]};await ponGasto(g);if(cTocado)await guardaDia(v.fecha,cSel);aj.hoja=v.hoja;await guardaAj();$('dFicha').close();pinta()}catch{$('estado').textContent='No se ha guardado. Inténtalo otra vez.'}};
 async function borraGasto(id){await tx(['gastos','fotos'],'readwrite',([a,b])=>{a.delete(id);b.delete(id)});gastos.delete(id);aj.borrados=[...(aj.borrados||[]),id].slice(-3000);await guardaAj();sincPronto()}
 $('borrar').onclick=async()=>{if($('borrar').textContent==='Borrar'){$('borrar').textContent='¿Seguro? Borrar';setTimeout(()=>$('borrar').textContent='Borrar',4000);return}
   await borraGasto(abierto);$('dFicha').close();pinta()};
@@ -472,7 +476,7 @@ async function importa(l){const av=[],r={tickets:0,fotos:0};
     for(const g of mejor.values()){const y=gastos.get(g.id);if(y&&(y.mod||0)>=(g.mod||0))continue;
       if(y){const n={...g,mini:y.mini};
         /* la otra copia sigue sin foto, pero aquí ya se le hizo */
-        if(g.manual&&!y.manual){delete n.manual;for(const k of ['ancho','alto','esq'])n[k]=y[k]}
+        if(g.manual&&!y.manual){delete n.manual;delete n.sinTicket;for(const k of ['ancho','alto','esq'])n[k]=y[k]}
         await pon('gastos',n);gastos.set(g.id,n);const c=JSON.stringify(y.esq)!==JSON.stringify(n.esq)&&await trae('fotos',g.id);if(c)await ponRecorte(g.id,await lienzoDe(g.id),g.esq||TODO,true,true);continue}
       $('estCar').textContent=`Recuperando ticket ${++r.tickets}…`;await pon('gastos',g);gastos.set(g.id,g)}
     /* la hoja vacía que se crea al instalar sobra si ya venía otra con el mismo nombre */
