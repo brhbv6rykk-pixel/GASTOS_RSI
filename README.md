@@ -35,7 +35,7 @@ Mis gastos/
   Informes/   Excel y PDF (en Android se guardan solos)
 ```
 
-En Android la app guarda sola en la carpeta. En iPhone hay que pulsar **Guardar**, porque Safari no deja que una web escriba en ella. Con un atajo de la app Atajos que guarde siempre en «Mis gastos», no pregunta la carpeta; en ese caso los archivos quedan juntos, ordenados por fecha en el nombre.
+En Android la app guarda sola en la carpeta. En iPhone, al guardar, cambiar o borrar un ticket se abre solo el menú de guardar y hay que confirmarlo, porque Safari no deja que una web escriba en ella. Las fotos de tickets borrados no se quitan de la carpeta. Con un atajo de la app Atajos que guarde siempre en «Mis gastos», no pregunta la carpeta; en ese caso los archivos quedan juntos, ordenados por fecha en el nombre.
 
 ## Cambiar la app
 
