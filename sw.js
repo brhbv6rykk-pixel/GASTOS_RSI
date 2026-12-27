@@ -1,5 +1,5 @@
 // Al cambiar la app, sube VERSION. Al cambiar una librería, sube LIBS.
-const VERSION='app-1.0.10',LIBS='libs-1';
+const VERSION='app-1.0.11',LIBS='libs-1';
 const APP=['./','index.html','app.js','manifest.webmanifest','icono-180.png','icono-192.png','inter.woff2','archivo.woff2'];
 const PESADO=['tesseract.min.js','worker.min.js','tesseract-core-simd-lstm.wasm.js','spa.traineddata.gz','exceljs.min.js','jspdf.umd.min.js'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
