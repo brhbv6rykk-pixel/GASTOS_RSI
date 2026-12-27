@@ -43,4 +43,4 @@ La versión va como `1.0.xx` y pasa a `1.1.xx` cuando lo decida Eder. Súbela co
 
 ## Librerías incluidas
 
-Tesseract.js (Apache 2.0), ExcelJS (MIT) y jsPDF (MIT).
+Tesseract.js (Apache 2.0), ExcelJS (MIT) y jsPDF (MIT). Letras Inter y Archivo (SIL OFL 1.1).
