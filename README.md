@@ -36,7 +36,7 @@ Mis gastos/
   Informes/   Excel y PDF (en Android se guardan solos)
 ```
 
-Un gasto sin recibo se crea con «Ticket manual» y la marca «Gasto sin ticket»: la app no pide su foto.
+Un gasto sin recibo se crea con «Ticket manual» y la marca «Gasto sin recibo» (o el botón «Sin recibo» de la lista): la app no pide su foto.
 
 En Android la app guarda sola en la carpeta. En iPhone se guarda a mano, con el botón «Guardar» de cada hoja, porque Safari no deja que una web escriba en ella; si una hoja lleva 7 días con cambios sin guardar, la app avisa. Las fotos y hojas borradas no se quitan de la carpeta. Los `gastos_AAAA-MM.json` de versiones anteriores se siguen leyendo. Con un atajo de la app Atajos que guarde siempre en «Mis gastos», no pregunta la carpeta; en ese caso los archivos quedan juntos, ordenados por fecha en el nombre.
 

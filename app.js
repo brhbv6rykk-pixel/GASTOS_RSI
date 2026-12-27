@@ -75,9 +75,10 @@ function pintaHoja(){
 let desl=null;const BORRAR=ico('papelera')+'Borrar';
 function fila(g){const t=work.has(g.id)?'Leyendo el ticket…':g.tipo||(g.ok?'Sin tipo':'Ticket nuevo');
   const s=g.id===desl;
-  return `<div class="desliza${s?' fuera':''}" data-desliza="${esc(g.id)}"><div class="tras"${s?'':' inert'}><button data-edita="${esc(g.id)}">${ico('lapiz')}Editar</button><button class="red" data-borra="${esc(g.id)}">${BORRAR}</button></div><button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="" draggable="false">`:`<i>${g.manual?ico('lapiz'):''}</i>`}<b>${esc(t)}${sinTicket(g)?'<small>Sin ticket</small>':''}</b><span class="imp">${g.total==null?'':din(g.total)}${g.moneda&&g.original!=null?`<small>${enMoneda(g.original,g.moneda)}</small>`:''}</span></button>${sinFoto(g)?`<button class="saca" data-saca="${esc(g.id)}" aria-label="Sacar foto: ${esc(t)} ${g.total==null?'':din(g.total)}"><span>${ico('camara')}</span></button>`:''}</div>`}
+  return `<div class="desliza${s?' fuera':''}" data-desliza="${esc(g.id)}"><div class="tras"${s?'':' inert'}><button data-edita="${esc(g.id)}">${ico('lapiz')}Editar</button><button class="red" data-borra="${esc(g.id)}">${BORRAR}</button></div><button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="" draggable="false">`:`<i>${sinTicket(g)?ico('sin').replace('ico','ico sin'):g.manual?ico('lapiz'):''}</i>`}<b>${esc(t)}${sinTicket(g)?'<small>Sin recibo</small>':''}</b><span class="imp">${g.total==null?'':din(g.total)}${g.moneda&&g.original!=null?`<small>${enMoneda(g.original,g.moneda)}</small>`:''}</span></button>${sinFoto(g)?`<button class="saca" data-saca="${esc(g.id)}" aria-label="Sacar foto: ${esc(t)} ${g.total==null?'':din(g.total)}"><span>${ico('camara')}</span></button>`:''}${g.manual&&sinFoto(g)?`<button class="sinr" data-sinr="${esc(g.id)}" aria-label="Sin recibo: ${esc(t)} ${g.total==null?'':din(g.total)}">${ico('sin')}Sin recibo</button>`:''}</div>`}
 $('lista').onclick=async e=>{const d=e.target.closest('[data-dia]');if(d)return abreDia(d.dataset.dia);
   const x=e.target.closest('[data-borra]');if(x){if(x.dataset.seguro){await borraGasto(x.dataset.borra);desl=null;pinta()}else{x.dataset.seguro=1;x.textContent='¿Seguro?';setTimeout(()=>sueltaBorra(x),5000)}return}
+  const r=e.target.closest('[data-sinr]');if(r){desliza(null);const g=gastos.get(r.dataset.sinr);if(g?.manual){try{await ponGasto({...g,sinTicket:true});pinta()}catch{avisar('No se ha guardado. Inténtalo otra vez.')}}return}
   const c=e.target.closest('[data-saca]');if(c){desliza(null);return pideFoto(c.dataset.saca,'camLista')}
   const b=e.target.closest('[data-id],[data-edita]');if(!b)return;if(b.dataset.id&&b.dataset.id===desl)return desliza(null);desliza(null);abrir(b.dataset.id||b.dataset.edita)};
 /* deslizar un gasto: solo uno abierto a la vez; tocar en otro sitio lo cierra */
@@ -87,7 +88,7 @@ const sueltaBorra=x=>{delete x.dataset.seguro;x.innerHTML=BORRAR};
 function desliza(id){desl=id;document.querySelectorAll('#lista .desliza').forEach(d=>{const s=d.dataset.desliza===id,x=d.querySelector('[data-borra]');d.classList.toggle('fuera',s);d.querySelector('.tras').inert=!s;if(!s&&x.dataset.seguro)sueltaBorra(x)})}
 addEventListener('pointerdown',e=>{if(!e.isPrimary)return;comeClic=false;gesto=null;const d=e.target.closest('#lista .desliza');
   if(desl&&d?.dataset.desliza!==desl){comeClic=!!e.target.closest('#lista');desliza(null)}
-  if(d&&!e.button)gesto={d,b:d.querySelectorAll('.fila,.saca'),id:e.pointerId,x:e.clientX,y:e.clientY,de:d.dataset.desliza===desl?-ANCHO:0,va:false}});
+  if(d&&!e.button)gesto={d,b:d.querySelectorAll('.fila,.saca,.sinr'),id:e.pointerId,x:e.clientX,y:e.clientY,de:d.dataset.desliza===desl?-ANCHO:0,va:false}});
 addEventListener('pointermove',e=>{const g=gesto;if(!g||e.pointerId!==g.id)return;const x=e.clientX-g.x,y=e.clientY-g.y;
   if(!g.va){if(Math.hypot(x,y)<8)return;if(Math.abs(y)>=Math.abs(x)){gesto=null;return}g.va=true;g.d.setPointerCapture(g.id);g.d.classList.add('mueve')}
   g.en=Math.min(0,Math.max(-ANCHO,g.de+x));g.b.forEach(b=>b.style.transform=`translateX(${g.en}px)`)});
