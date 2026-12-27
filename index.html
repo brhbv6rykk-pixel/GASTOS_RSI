@@ -64,10 +64,13 @@ main>.verde{padding:var(--arr) 16px 12px}
 /* cada gasto se arrastra a la izquierda y deja ver Editar y Borrar */
 .desliza{position:relative;overflow:clip;background:var(--bg)}.desliza,.desliza *{touch-action:pan-y}
 .desliza .fila{background:var(--bg);outline-offset:-3px;transition:transform .2s ease-out;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.desliza .fila:active{background:var(--salvia)}
-.desliza.fuera .fila{transform:translateX(-168px)}.desliza.mueve .fila{transition:none}
+.desliza.fuera :is(.fila,.saca){transform:translateX(-168px)}.desliza.mueve :is(.fila,.saca){transition:none}
+/* gasto sin foto: la cámara ocupa el sitio de la miniatura */
+.saca{position:absolute;inset:0 auto 0 0;width:60px;padding:0 0 0 4px;display:grid;place-items:center;border:0;border-radius:0;outline-offset:-3px;transition:transform .2s ease-out}.saca span{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;background:var(--ama);color:#10201d}
+#sacaFoto{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:16px}
 .tras{position:absolute;inset:0 0 0 auto;width:168px;display:grid;grid-template-columns:1fr 1fr}
 .tras button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px;border:0;border-radius:0;background:var(--verde2);color:#fff;font-size:15px;line-height:1.2;outline-offset:-4px}.tras button:active{background:#256860}.tras .red,.tras .red:active{background:var(--red)}.tras .ico{width:20px;height:20px}.tras :focus-visible{outline-color:#fff}
-@media(prefers-reduced-motion:reduce){.desliza .fila{transition:none}}
+@media(prefers-reduced-motion:reduce){.desliza :is(.fila,.saca){transition:none}}
 /* al pedir el segundo toque, el botón baja a su propia línea */
 .hoja:has(.red) .fila{padding-right:16px}
 .quita{border-color:transparent;color:var(--mut);min-width:52px;padding:8px;display:grid;place-items:center;font-size:15px}.quita .ico{width:20px;height:20px}.quita.red{color:#fff;margin:0 16px 12px auto;padding-inline:14px}
@@ -127,7 +130,7 @@ p+.rej,#carMeses{margin-top:12px}
     <div id="sinHojas" class="vacio" hidden><h2>Crea tu primera hoja de gastos</h2><p class="mut">Una por mes, nacional o internacional. Después entra en ella y haz las fotos de los tickets.</p></div>
   </section>
   <section id="vHoja" hidden>
-  <div id="lista"></div>
+  <div id="lista"></div><input class="fich" id="camLista" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
   <div id="vacio" class="vacio" hidden><h2>Haz la foto al primer ticket</h2><p class="mut">Que se vea entero, recto y con buena luz. Queda guardado en el móvil en cuanto haces la foto.</p></div>
   </section>
 </main>
@@ -143,6 +146,7 @@ p+.rej,#carMeses{margin-top:12px}
   <div class="cuerpo">
     <div id="marco"><img id="foto" alt="Foto del ticket"><svg id="puntos" hidden><polygon/><circle r="17"/><circle r="17"/><circle r="17"/><circle r="17"/></svg></div>
     <div class="acc" id="ticketAcc"><button id="recortar">Ajustar recorte</button><button id="aplicar" class="pri" hidden>Aplicar recorte</button><button id="entera" hidden>Foto entera</button><button id="releer">Leer otra vez</button></div>
+    <button id="sacaFoto" class="gr" hidden><svg class="ico" aria-hidden="true"><use href="#i-camara"/></svg>Sacar foto</button><input class="fich" id="camFicha" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
     <p id="estado" class="est" role="status"></p>
     <form id="f" class="rej" autocomplete="off">
       <p id="dudas" hidden></p>

@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='1.0.10';
+const APP_VERSION='1.0.11';
 /* ================= utilidades ================= */
 const $=i=>document.getElementById(i),f=$('f');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -74,9 +74,10 @@ function pintaHoja(){
 let desl=null;const BORRAR=ico('papelera')+'Borrar';
 function fila(g){const t=work.has(g.id)?'Leyendo el ticket…':g.tipo||(g.ok?'Sin tipo':'Ticket nuevo');
   const s=g.id===desl;
-  return `<div class="desliza${s?' fuera':''}" data-desliza="${esc(g.id)}"><div class="tras"${s?'':' inert'}><button data-edita="${esc(g.id)}">${ico('lapiz')}Editar</button><button class="red" data-borra="${esc(g.id)}">${BORRAR}</button></div><button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="" draggable="false">`:`<i>${g.manual?ico('lapiz'):''}</i>`}<b>${esc(t)}</b><span class="imp">${g.total==null?'':din(g.total)}</span></button></div>`}
+  return `<div class="desliza${s?' fuera':''}" data-desliza="${esc(g.id)}"><div class="tras"${s?'':' inert'}><button data-edita="${esc(g.id)}">${ico('lapiz')}Editar</button><button class="red" data-borra="${esc(g.id)}">${BORRAR}</button></div><button class="fila" data-id="${esc(g.id)}">${g.mini?`<img src="${esc(g.mini)}" alt="" draggable="false">`:`<i>${g.manual?ico('lapiz'):''}</i>`}<b>${esc(t)}</b><span class="imp">${g.total==null?'':din(g.total)}</span></button>${sinFoto(g)?`<button class="saca" data-saca="${esc(g.id)}" aria-label="Sacar foto: ${esc(t)} ${g.total==null?'':din(g.total)}"><span>${ico('camara')}</span></button>`:''}</div>`}
 $('lista').onclick=async e=>{const d=e.target.closest('[data-dia]');if(d)return abreDia(d.dataset.dia);
   const x=e.target.closest('[data-borra]');if(x){if(x.dataset.seguro){const ms=await borraGasto(x.dataset.borra);desl=null;pinta();respalda(ms)}else{x.dataset.seguro=1;x.textContent='¿Seguro?';setTimeout(()=>sueltaBorra(x),5000)}return}
+  const c=e.target.closest('[data-saca]');if(c){desliza(null);return pideFoto(c.dataset.saca,'camLista')}
   const b=e.target.closest('[data-id],[data-edita]');if(!b)return;if(b.dataset.id&&b.dataset.id===desl)return desliza(null);desliza(null);abrir(b.dataset.id||b.dataset.edita)};
 /* deslizar un gasto: solo uno abierto a la vez; tocar en otro sitio lo cierra */
 const ANCHO=168; /* el mismo que .tras */
@@ -85,11 +86,11 @@ const sueltaBorra=x=>{delete x.dataset.seguro;x.innerHTML=BORRAR};
 function desliza(id){desl=id;document.querySelectorAll('#lista .desliza').forEach(d=>{const s=d.dataset.desliza===id,x=d.querySelector('[data-borra]');d.classList.toggle('fuera',s);d.querySelector('.tras').inert=!s;if(!s&&x.dataset.seguro)sueltaBorra(x)})}
 addEventListener('pointerdown',e=>{if(!e.isPrimary)return;comeClic=false;gesto=null;const d=e.target.closest('#lista .desliza');
   if(desl&&d?.dataset.desliza!==desl){comeClic=!!e.target.closest('#lista');desliza(null)}
-  if(d&&!e.button)gesto={d,b:d.querySelector('.fila'),id:e.pointerId,x:e.clientX,y:e.clientY,de:d.dataset.desliza===desl?-ANCHO:0,va:false}});
+  if(d&&!e.button)gesto={d,b:d.querySelectorAll('.fila,.saca'),id:e.pointerId,x:e.clientX,y:e.clientY,de:d.dataset.desliza===desl?-ANCHO:0,va:false}});
 addEventListener('pointermove',e=>{const g=gesto;if(!g||e.pointerId!==g.id)return;const x=e.clientX-g.x,y=e.clientY-g.y;
   if(!g.va){if(Math.hypot(x,y)<8)return;if(Math.abs(y)>=Math.abs(x)){gesto=null;return}g.va=true;g.d.setPointerCapture(g.id);g.d.classList.add('mueve')}
-  g.en=Math.min(0,Math.max(-ANCHO,g.de+x));g.b.style.transform=`translateX(${g.en}px)`});
-const sueltaGesto=e=>{const g=gesto;if(!g||e.pointerId!==g.id)return;gesto=null;if(!g.va)return;g.d.classList.remove('mueve');g.b.style.transform='';comeClic=true;
+  g.en=Math.min(0,Math.max(-ANCHO,g.de+x));g.b.forEach(b=>b.style.transform=`translateX(${g.en}px)`)});
+const sueltaGesto=e=>{const g=gesto;if(!g||e.pointerId!==g.id)return;gesto=null;if(!g.va)return;g.d.classList.remove('mueve');g.b.forEach(b=>b.style.transform='');comeClic=true;
   const abre=e.type==='pointercancel'?g.de<0:g.en<(g.de?-ANCHO+50:-50);desliza(abre?g.d.dataset.desliza:null)};
 addEventListener('pointerup',e=>{sueltaGesto(e);setTimeout(()=>comeClic=false,300)});addEventListener('pointercancel',sueltaGesto);
 $('lista').addEventListener('click',e=>{if(comeClic){comeClic=false;e.stopPropagation()}},true);
@@ -220,24 +221,39 @@ async function ponRecorte(id,c,q,aclarar=true,importado=false){
   const g={...gastos.get(id),mini:m.toDataURL('image/jpeg',.6),ancho:n.width,alto:n.height,esq:q};if(importado){await pon('gastos',g);gastos.set(id,g)}else await ponGasto(g);
   if(abierto===id&&!corte)verFoto(v.rec);return n}
 let cola=Promise.resolve();
-const leer=(id,forzar)=>{if(work.has(id))return;work.add(id);if(abierto===id){$('estado').textContent='Leyendo el ticket…';$('releer').disabled=$('recortar').disabled=true}pinta();return cola=cola.then(()=>leerYa(id,forzar))};
-async function leerYa(id,forzar){let msg;
+/* solo: la foto llega a un gasto ya guardado; se recorta, pero sus datos no se tocan */
+const leer=(id,forzar,solo)=>{if(work.has(id))return;work.add(id);if(abierto===id){$('estado').textContent='Leyendo el ticket…';$('releer').disabled=$('recortar').disabled=true}pinta();return cola=cola.then(()=>leerYa(id,forzar,solo))};
+async function leerYa(id,forzar,solo){let msg;
   try{const c=await lienzoDe(id),claro=enderezar(c,TODO,true);let R,por='';
     if(aj.claveOcr)try{const o=await ocrSpace(c,aj.claveOcr);R=lineasDe(o,o.k*claro.width/c.width)}catch(e){console.error(e);por=errorOcr(e)}
     const enLinea=!!R;R??=await lee(claro);const {texto,lineas}=R;let d=extrae(texto);
     const g0=gastos.get(id);if(!g0)return;const q=forzar&&g0.esq?g0.esq:encuadre(claro,lineas),n=await ponRecorte(id,c,q);
+    if(solo){msg='Foto añadida. Comprueba que se lee bien y guarda.';return}
     if(!enLinea&&(!d.total||!d.fecha||!d.localidad||!d.hora||forzar)){const e=extrae((await lee(n)).texto);d={...e,...d}}
     if(!gastos.has(id))return;const g={...gastos.get(id)};
     if(!g.ok){for(const k of ['total','fecha','hora','localidad','tipo'])if(d[k]!=null)g[k]=d[k];g.falta=['total','fecha','hora','localidad'].filter(k=>d[k]==null);await ponGasto(g)}
     if(abierto===id){for(const [k,v] of Object.entries(d))if(forzar||!tocados.has(k))mete(k,v);if(!cTocado){cSel=[...cliDe(f.elements.fecha.value)];verF(txtDia(f.elements.fecha.value))}comprobar(['total','fecha','hora','localidad'].filter(k=>d[k]==null))}
     msg=(por?`Leído sin conexión: ${por}. `:'')+(d.total?'Comprueba el total y guarda.':'No he encontrado el total. Escríbelo tú.')}
-  catch(e){console.error(e);msg='No he podido leerlo. Escribe los datos: la foto está guardada.'}
+  catch(e){console.error(e);msg='No he podido leerlo. Escribe los datos: la foto está guardada.';
+    if(solo){msg='Foto añadida sin recortar. Puedes ajustar el recorte.';await lienzoDe(id).then(c=>ponRecorte(id,c,TODO)).catch(console.error)}}
   finally{work.delete(id);if(abierto===id){$('estado').textContent=msg||'';$('releer').disabled=$('recortar').disabled=false}pinta()}}
+const errorFoto=e=>e?.message==='img'?'Ese archivo no se puede abrir como imagen.':e?.name==='QuotaExceededError'?'No queda espacio en el móvil para esta foto. Libera espacio y repítela.':'No se ha guardado la foto. Hazla otra vez con la cámara del móvil y súbela desde Galería.';
 async function entrar(files){avisar('');const l=[...files];
   for(const file of l){try{const c=await aLienzo(file,2200),id=nid(),g={id,hoja:aj.hoja,creado:Date.now(),mod:Date.now(),ok:false,total:null,fecha:hoy(),hora:'',localidad:'',tipo:'',nota:'',falta:[]};
       const orig=await buf(c,.8);await tx(['gastos','fotos'],'readwrite',([a,b])=>{a.put(g);b.put({id,orig})});gastos.set(id,g);guardaMem(id,c);sincPronto();pinta();if(l.length===1)abrir(id);leer(id)}
-    catch(e){console.error(e);avisar(e?.message==='img'?'Ese archivo no se puede abrir como imagen.':e?.name==='QuotaExceededError'?'No queda espacio en el móvil para esta foto. Libera espacio y repítela.':'No se ha guardado la foto. Hazla otra vez con la cámara del móvil y súbela desde Galería.')}}}
+    catch(e){console.error(e);avisar(errorFoto(e))}}}
 for(const i of ['camara','galeria'])$(i).onchange=e=>{const l=[...e.target.files];e.target.value='';entrar(l)};
+/* foto para un gasto que no la tiene: hecho a mano, o leído de la carpeta sin ella */
+const sinFoto=g=>gastos.has(g.id)&&(!!g.manual||noFoto.has(g.id));
+let fotoPara=null;const pideFoto=(id,cam)=>{fotoPara=id;$(cam).click()};
+for(const i of ['camLista','camFicha'])$(i).onchange=e=>{const a=e.target.files[0];e.target.value='';if(a&&fotoPara)anadeFoto(fotoPara,a)};
+$('sacaFoto').onclick=()=>pideFoto(abierto,'camFicha');
+/* va en la misma cola que la lectura de la carpeta, para que no se pisen */
+async function anadeFoto(id,file){const di=t=>{if(abierto===id)$('estado').textContent=t;else avisar(t)};let g;avisar('');di('Guardando la foto…');
+  await enSerie(async()=>{try{const c=await aLienzo(file,2200),orig=await buf(c,.8),y=gastos.get(id);if(!y)return;const {manual,...n}={...y,mod:Date.now()};
+      hecho.nuevas[id]=1;await tx(['gastos','fotos','ajustes'],'readwrite',([a,b,h])=>{a.put(n);b.put({id,orig});h.put(hecho)});gastos.set(id,n);noFoto.delete(id);guardaMem(id,c);sincPronto();g=n}
+    catch(e){console.error(e);delete hecho.nuevas[id];di(errorFoto(e))}});
+  if(!g)return;avisar('');pinta();if(abierto===id){fichaFoto(g);const v=await trae('fotos',id);if(abierto===id&&v)verFoto(v.orig)}else if(!document.querySelector('dialog[open]'))abrir(id);leer(id,false,g.ok)}
 
 /* ================= ficha ================= */
 const mete=(k,v)=>{const e=f.elements[k];if(e)e.value=k==='total'?(v==null?'':nf.format(v)):v??''};
@@ -251,8 +267,9 @@ function comprobar(fa){if(fa)faltan=fa;const a=[],t=num(f.elements.total.value),
 let borrador=null;
 const gastoDe=id=>gastos.get(id)||(borrador?.id===id?borrador:undefined);
 $('aMano').onclick=()=>{avisar('');borrador={id:nid(),hoja:aj.hoja,creado:Date.now(),ok:false,manual:true,total:null,fecha:hoy(),hora:'',localidad:'',tipo:'',nota:'',falta:[]};abrir(borrador.id)};
+const fichaFoto=g=>{const no=!!g.manual||noFoto.has(g.id);$('marco').hidden=$('recortar').hidden=$('releer').hidden=no;$('sacaFoto').hidden=!sinFoto(g)};
 async function abrir(id){const g=gastoDe(id);if(!g)return;abierto=id;tocados=new Set;cTocado=false;verCorte(null);
-  $('fichaT').textContent=g.ok?'Gasto':g.manual?'Ticket a mano':'Revisar ticket';const sf=!g.manual&&noFoto.has(id);$('marco').hidden=!!g.manual||sf;if(g.manual||sf)$('recortar').hidden=$('releer').hidden=true;$('borrar').hidden=!gastos.has(id);$('guardar').textContent=g.ok?'Guardar cambios':'Guardar gasto';$('borrar').textContent='Borrar';$('releer').disabled=$('recortar').disabled=work.has(id);$('estado').textContent=work.has(id)?'Leyendo el ticket…':sf?'Falta la foto de este ticket. Vuelve a leer la carpeta con las fotos guardadas en ella.':'';
+  $('fichaT').textContent=g.ok?'Gasto':g.manual?'Ticket a mano':'Revisar ticket';const sf=!g.manual&&noFoto.has(id);fichaFoto(g);$('borrar').hidden=!gastos.has(id);$('guardar').textContent=g.ok?'Guardar cambios':'Guardar gasto';$('borrar').textContent='Borrar';$('releer').disabled=$('recortar').disabled=work.has(id);$('estado').textContent=work.has(id)?'Leyendo el ticket…':sf?'Falta la foto de este ticket. Sácala ahora o vuelve a leer la carpeta con las fotos guardadas en ella.':'';
   const ts=[...new Set([...aj.tipos,g.tipo].filter(Boolean))];$('fTipo').innerHTML='<option value="">Elige…</option>'+ts.map(t=>`<option>${esc(t)}</option>`).join('');
   $('fHoja').innerHTML=[...hojas.values()].map(h=>`<option value="${esc(h.id)}">${esc(h.nombre)}</option>`).join('');
   $('locs').innerHTML=[...new Set([...gastos.values()].map(x=>x.localidad).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
@@ -356,7 +373,8 @@ async function ponClientes(l,pot){const usados=new Set([...dias.values()].flatMa
    Mis gastos/clientes.xlsx, clientes_potenciales.xlsx, AAAA-MM/ (fotos y gastos_AAAA-MM.json), Informes/
    Android (Chrome): se escribe sola en la carpeta elegida. iPhone: Safari no deja, así que se guarda mes a mes con «Guardar en Archivos». */
 const DIRECTA='showDirectoryPicker'in window;
-let dir=null,dirListo=false,dirError='',hecho={id:'hecho',fotos:{},meses:{},listas:{}};
+/* hecho.nuevas: fotos añadidas después a un gasto y aún sin guardar, aunque en la carpeta haya otra con su nombre */
+let dir=null,dirListo=false,dirError='',hecho={id:'hecho',fotos:{},meses:{},listas:{},nuevas:{}};
 const guardaHecho=()=>pon('ajustes',hecho);
 const mesDe=g=>(g.fecha||iso(new Date(g.creado))).slice(0,7);
 const marca=id=>'_'+id.slice(-5)+'.jpg';
@@ -367,7 +385,7 @@ const mesesTodos=()=>[...new Set([...[...gastos.values()].map(mesDe),...Object.k
 function datosMes(m){const gs=[...gastos.values()].filter(g=>mesDe(g)===m&&(DIRECTA||g.ok)).sort((a,b)=>a.creado-b.creado),hs=new Set(gs.map(g=>g.hoja)),ds=[...dias.values()].filter(d=>d.id.startsWith(m)),cs=new Set(ds.flatMap(d=>d.clientes));
   return JSON.stringify({app:'mis-gastos',v:2,mes:m,gastos:gs.map(({mini,...g})=>({...g,...(g.manual?{}:{foto:nomFoto(g)})})),hojas:[...hojas.values()].filter(h=>hs.has(h.id)),dias:ds,clientes:[...clientes.values()].filter(c=>cs.has(c.id)),borrados:aj.borrados||[],ajustes:{tipos:aj.tipos,nombre:aj.nombre,empresa:aj.empresa}},null,1)}
 /* en el iPhone no se puede renombrar lo ya guardado: basta con que la foto esté en su mes, y se guarda ya revisada */
-const guardada=g=>DIRECTA?hecho.fotos[g.id]===ruta(g):(hecho.fotos[g.id]||'').startsWith(mesDe(g)+'/');
+const guardada=g=>!hecho.nuevas[g.id]&&(DIRECTA?hecho.fotos[g.id]===ruta(g):(hecho.fotos[g.id]||'').startsWith(mesDe(g)+'/'));
 /* tickets cuya foto no está en este móvil (se leyó la carpeta sin ella): no hay nada que guardar, hay que volver a leerla */
 const noFoto=new Set;
 async function miraFotos(){const l=[...gastos.values()].filter(g=>!g.manual).map(g=>g.id),hay=new Set(await tx(['fotos'],'readonly',([s])=>s.getAllKeys()));noFoto.clear();for(const id of l)if(!hay.has(id))noFoto.add(id)}
@@ -385,7 +403,7 @@ const falla=e=>{console.error(e);dirListo=false;dirError='No puedo escribir en l
 let lote=null,espera,cadena=Promise.resolve();
 const sincPronto=()=>{lote=null;clearTimeout(espera);espera=setTimeout(()=>{sinc();pintaCarpeta();preparaMes()},1200)};
 const sinc=()=>cadena=cadena.then(async()=>{if(!dirListo)return;
-  try{for(const g of [...gastos.values()]){const r=ruta(g),v=hecho.fotos[g.id];if(v===r)continue;const x=await trae('fotos',g.id);if(!x)continue;await escribe(r,x.orig);hecho.fotos[g.id]=r;await guardaHecho();if(v)await borraArch(v)}
+  try{for(const g of [...gastos.values()]){const r=ruta(g),v=hecho.fotos[g.id];if(v===r&&!hecho.nuevas[g.id])continue;const x=await trae('fotos',g.id);if(!x)continue;await escribe(r,x.orig);hecho.fotos[g.id]=r;delete hecho.nuevas[g.id];await guardaHecho();if(v&&v!==r)await borraArch(v)}
     for(const [id,r] of Object.entries(hecho.fotos))if(!gastos.has(id)){await borraArch(r);delete hecho.fotos[id];await guardaHecho()}
     for(const m of mesesTodos()){const t=datosMes(m);if(hecho.meses[m]!==t){await escribe(`${m}/gastos_${m}.json`,t);hecho.meses[m]=t;await guardaHecho()}}
     dirError=''}catch(e){falla(e)}pintaCarpeta()});
@@ -403,7 +421,10 @@ async function importa(l){const av=[],r={tickets:0,fotos:0};
     for(const [k,m] of [['hojas',hojas],['dias',dias],['clientes',clientes]])for(const v of ds.flatMap(d=>d[k]||[]))if(!(k==='hojas'&&bor.has(v.id)&&!vivas.has(v.id))&&(!m.has(v.id)||k!=='clientes'&&(v.mod||0)>(m.get(v.id).mod||0))){await pon(k,v);m.set(v.id,v)}
     const mejor=new Map;for(const {foto,...g} of ds.flatMap(d=>d.gastos))if(!bor.has(g.id)&&(g.mod||0)>(mejor.get(g.id)?.mod??-1))mejor.set(g.id,g);
     for(const g of mejor.values()){const y=gastos.get(g.id);if(y&&(y.mod||0)>=(g.mod||0))continue;
-      if(y){const n={...g,mini:y.mini};await pon('gastos',n);gastos.set(g.id,n);const c=JSON.stringify(y.esq)!==JSON.stringify(g.esq)&&await trae('fotos',g.id);if(c)await ponRecorte(g.id,await lienzoDe(g.id),g.esq||TODO,true,true);continue}
+      if(y){const n={...g,mini:y.mini};
+        /* la otra copia sigue sin foto, pero aquí ya se le hizo */
+        if(g.manual&&!y.manual){delete n.manual;for(const k of ['ancho','alto','esq'])n[k]=y[k]}
+        await pon('gastos',n);gastos.set(g.id,n);const c=JSON.stringify(y.esq)!==JSON.stringify(n.esq)&&await trae('fotos',g.id);if(c)await ponRecorte(g.id,await lienzoDe(g.id),g.esq||TODO,true,true);continue}
       $('estCar').textContent=`Recuperando ticket ${++r.tickets}…`;await pon('gastos',g);gastos.set(g.id,g)}
     /* la hoja vacía que se crea al instalar sobra si ya venía otra con el mismo nombre */
     for(const h of [...hojas.values()])if(!deHoja(h.id).length&&[...hojas.values()].some(o=>o.id!==h.id&&o.nombre===h.nombre&&deHoja(o.id).length)){await quita('hojas',h.id);hojas.delete(h.id)}
@@ -424,12 +445,12 @@ const enSerie=fn=>cadena=cadena.then(fn).catch(falla);
 const leeDir=()=>enSerie(async()=>{await leeYa(await listaDir(dir));dirListo=true;dirError=''}).then(sinc);
 
 $('carElige').onclick=async()=>{let d;try{d=await showDirectoryPicker({id:'mis-gastos',mode:'readwrite'})}catch(e){if(e.name!=='AbortError'){console.error(e);$('estCar').textContent='No se puede usar esa carpeta. Crea una llamada «Mis gastos» dentro de Documentos y elígela.'}return}
-  dirListo=false;await cadena;if(!dir||!await dir.isSameEntry(d).catch(()=>false))hecho={id:'hecho',fotos:{},meses:{},listas:{}};dir=d;await pon('ajustes',{id:'carpeta',h:d,nombre:d.name});await leeDir()};
+  dirListo=false;await cadena;if(!dir||!await dir.isSameEntry(d).catch(()=>false))hecho={id:'hecho',fotos:{},meses:{},listas:{},nuevas:hecho.nuevas};dir=d;await pon('ajustes',{id:'carpeta',h:d,nombre:d.name});await leeDir()};
 $('carLee').onclick=()=>{if(!DIRECTA)$('fCarpeta').click();else if(dir)reconecta()};
 $('carArch').onclick=()=>$('fSueltos').click();
 $('fCarpeta').onchange=$('fSueltos').onchange=e=>{const l=[...e.target.files].map(a=>({nombre:a.name,ruta:a.webkitRelativePath||a.name,abre:async()=>a}));e.target.value='';if(l.length)enSerie(()=>leeYa(l))};
 async function reconecta(){try{if(await dir.requestPermission({mode:'readwrite'})!=='granted'){$('estCar').textContent='Sin permiso no puedo guardar en la carpeta.';return}await leeDir()}catch(e){falla(e)}}
-async function arrancaCarpeta(){hecho={...hecho,...(await trae('ajustes','hecho')||{})};await miraFotos();
+async function arrancaCarpeta(){hecho={...hecho,...(await trae('ajustes','hecho')||{})};await miraFotos();if(noFoto.size)pinta();
   if(DIRECTA){const c=await trae('ajustes','carpeta');dir=c?.h||null;if(dir&&await dir.queryPermission({mode:'readwrite'}).catch(()=>'')==='granted')await leeDir()}pintaCarpeta()}
 
 /* --- guardar por mes (iPhone) --- */
@@ -441,7 +462,7 @@ async function montaLote(m,desde=0){lote=null;$('carGuarda').disabled=true;const
   if($('carMes').value!==m)return;lote={m,a,t,fotos,resto:p.length>desde+gs.length,sigue:nuevo?0:desde+gs.length};const n=a.length-1;$('carGuarda').textContent=nuevo?`Guardar ${n===0?'cambios':n===1?'1 foto':n+' fotos'} de ${nomMes(m)}`:`Volver a guardar ${nomMes(m)}${p.length>LOTE?` (${desde+1} a ${desde+gs.length} de ${p.length})`:''}`;$('carGuarda').disabled=false}
 $('carMes').onchange=()=>montaLote($('carMes').value);
 const guardaLote=async auto=>{const l=lote,di=t=>{$('estCar').textContent=t;if(!$('dAj').open)avisar(t==='Hecho.'?'':t)};if(!l)return;try{await comparte(...l.a)}catch(e){if(auto)console.warn(e);else di(e?.name==='AbortError'?'No se ha guardado.':'No se ha podido abrir el menú de guardar. Inténtalo otra vez.');return}
-  Object.assign(hecho.fotos,l.fotos);if(!l.resto)hecho.meses[l.m]=l.t;for(const o of l.otros||[])hecho.meses[o.m]=o.t;await guardaHecho();di(l.resto?'Quedan fotos de este mes. Pulsa Guardar otra vez.':'Hecho.');if(l.resto&&l.sigue)await montaLote(l.m,l.sigue);else await preparaMes();pinta()};
+  Object.assign(hecho.fotos,l.fotos);for(const id in l.fotos)delete hecho.nuevas[id];if(!l.resto)hecho.meses[l.m]=l.t;for(const o of l.otros||[])hecho.meses[o.m]=o.t;await guardaHecho();di(l.resto?'Quedan fotos de este mes. Pulsa Guardar otra vez.':'Hecho.');if(l.resto&&l.sigue)await montaLote(l.m,l.sigue);else await preparaMes();pinta()};
 $('carGuarda').onclick=()=>guardaLote();
 /* al guardar, cambiar o borrar un ticket se abre solo el menú de guardar con lo que ha cambiado. Hay que llamarla justo tras el toque: si no, el iPhone no abre el menú. Si se cancela o no se abre, queda el aviso con su botón */
 async function respalda(meses){if(DIRECTA||!navigator.share)return;const [m,...mas]=[...new Set(meses)].filter(mesPend);if(!m)return;
